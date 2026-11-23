@@ -139,6 +139,28 @@ def test_concurrent_left_children_go_in_id_order_smallest_first(maximal):
         assert d.text() == "xyq"
 
 
+@BOTH
+@pytest.mark.parametrize("side", ["L", "R"])
+def test_ids_compare_by_lamport_number_before_name(maximal, side):
+    # (2, "Z#1") < (3, "A#1"): the Lamport number decides first, even though
+    # "A" < "Z". Both children of "p", same side, same right origin.
+    d = Fugue("S#1", maximal)
+    p = d.insert_local(0, "p")
+    if side == "L":
+        make = lambda n, name, ch: {"kind": "insert", "id": [n, name], "parent": p["id"],
+                                    "side": "L", "right_origin": p["id"], "char": ch}
+        expected = "xyp"
+    else:
+        make = lambda n, name, ch: {"kind": "insert", "id": [n, name], "parent": p["id"],
+                                    "side": "R", "right_origin": None, "char": ch}
+        expected = "pxy"
+    x, y = make(2, "Z#1", "x"), make(3, "A#1", "y")
+    for order in ([x, y], [y, x]):
+        doc = Fugue("M#1", maximal)
+        apply_all(doc, [p] + order)
+        assert doc.text() == expected
+
+
 def right_siblings_with_crossed_origins(maximal):
     """Two right children of the same node whose right origins are in the
     opposite order to their IDs: where plain Fugue and FugueMax differ.
@@ -339,7 +361,31 @@ def test_random_histories_converge_and_lose_nothing(maximal, seed):
 # ---- waiting for what an op refers to -----------------------------------------------
 
 
-def test_an_insert_waits_for_its_right_origin_not_just_its_parent():
+def test_an_insert_waits_for_its_right_origin_even_with_its_parent_here():
+    # From the crossed-origins history: V's "2" is a right child of p with
+    # right origin r. With p here but not r, it has to wait.
+    base = Fugue("S#1")
+    q = base.insert_local(0, "q")
+    p_doc, r_doc = Fugue("P#1"), Fugue("R#1")
+    apply_all(p_doc, [q])
+    apply_all(r_doc, [q])
+    p = p_doc.insert_local(0, "p")
+    r = r_doc.insert_local(0, "r")
+    v = Fugue("V#1")
+    apply_all(v, [q, p, r])
+    two = v.insert_local(1, "2")
+    assert (two["parent"], two["right_origin"]) == (p["id"], r["id"])
+
+    d = Fugue("D#1")
+    apply_all(d, [q, p])
+    assert not d.can_apply(two)
+    with pytest.raises(MissingDependency):
+        d.apply(two)
+    apply_all(d, [r])
+    assert d.can_apply(two)
+
+
+def test_an_insert_waits_for_everything_it_refers_to():
     base = Fugue("S#1")
     q = base.insert_local(0, "q")
     a, b = Fugue("A#1"), Fugue("B#1")
@@ -374,16 +420,20 @@ def test_applying_the_same_op_twice_changes_nothing():
 
 
 @pytest.mark.parametrize("field, value", [
-    ("char", "z"), ("side", "L"), ("right_origin", [1, "A#1"]), ("parent", None),
+    ("char", "w"), ("side", "L"), ("right_origin", None), ("parent", None),
 ])
 def test_a_conflicting_duplicate_is_refused_and_changes_nothing(field, value):
     d = Fugue("A#1")
-    h, i = type_text(d, "hi")  # i: right child of h, right origin the end
+    d.insert_local(0, "z")
+    d.insert_local(0, "x")  # left child of z
+    y = d.insert_local(1, "y")  # right child of x, right origin z
+    assert d.text() == "xyz" and y["side"] == "R" and y["right_origin"] is not None
     before = d.structural_state()
-    fake = {**i, field: value}
+    fake = {**y, field: value}
     if field == "side":
         fake["right_origin"] = fake["parent"]  # a valid left child, just a different one
-    assert fake != i
+    validate_op(fake)  # well-formed: only the duplicate check can catch it
+    assert fake != y
     with pytest.raises(ValueError):
         d.apply(fake)
     assert d.structural_state() == before
@@ -402,10 +452,27 @@ def test_a_conflicting_duplicate_is_refused_and_changes_nothing(field, value):
     {"kind": "insert", "id": [1, "A#1"], "parent": None, "side": "R", "right_origin": None, "char": "x", "extra": 1},
     {"kind": "delete"},
     {"kind": "delete", "target": None},
+    {"kind": []},
+    {"kind": {}},
+    # a right child whose right origin is its own parent
+    {"kind": "insert", "id": [3, "A#1"], "parent": [2, "A#1"], "side": "R", "right_origin": [2, "A#1"], "char": "x"},
 ])
 def test_malformed_ops_are_rejected(bad):
     with pytest.raises(ValueError):
         validate_op(bad)
+
+
+def test_a_right_child_whose_right_origin_is_before_its_parent_is_refused():
+    # a then b typed; nobody typing after b could see a as "what comes next".
+    d = Fugue("A#1")
+    a, b = type_text(d, "ab")
+    before = d.structural_state()
+    bad = {"kind": "insert", "id": [3, "X#1"], "parent": b["id"], "side": "R",
+           "right_origin": a["id"], "char": "x"}
+    validate_op(bad)  # well-formed on its own; only the document shows it's impossible
+    with pytest.raises(ValueError):
+        d.apply(bad)
+    assert d.structural_state() == before
 
 
 def test_rga_ops_are_not_fugue_ops():

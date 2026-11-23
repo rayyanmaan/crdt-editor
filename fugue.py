@@ -151,13 +151,20 @@ class Fugue:
         for ref in references(op):
             if ref not in self.by_id:
                 raise MissingDependency(f"insert {id} refers to {ref}, which isn't here yet")
+        if op["side"] == "R" and right_origin is not END:
+            # A right child is typed when its parent has no right children,
+            # so what was just after it then comes after the parent. Any
+            # other right origin can't come from real typing.
+            if self.nodes.index(self.by_id[right_origin]) < self.nodes.index(self.by_id[parent]):
+                raise ValueError(f"insert {id}: its right origin is before its parent")
 
         self.clock = max(self.clock, id[0])
         node = Node(id, parent, op["side"], right_origin, op["char"])
         p = self.by_id[parent]
         siblings = p.left if node.side == "L" else p.right
         siblings.append(node)
-        siblings.sort(key=self._sort_key(node.side))
+        if len(siblings) > 1:  # usually it's the only one: nothing to sort
+            siblings.sort(key=self._sort_key(node.side))
         k = siblings.index(node)
         # The new node is a leaf, so it goes into the list as one item:
         if node.side == "L":
@@ -233,7 +240,7 @@ def validate_op(op):
         "delete": {"kind", "target"},
     }
     kind = op.get("kind")
-    if kind not in allowed:
+    if not isinstance(kind, str) or kind not in allowed:
         raise ValueError(f"unknown op kind {kind!r}")
     if set(op) != allowed[kind]:
         raise ValueError(f"a {kind} op needs exactly {sorted(allowed[kind])}")
@@ -258,6 +265,8 @@ def validate_op(op):
             raise ValueError("nothing can be a left child of the start")
         if op["right_origin"] != op["parent"]:
             raise ValueError("a left child's right origin must be its parent")
+    elif op["right_origin"] is not None and op["right_origin"] == op["parent"]:
+        raise ValueError("a right child's right origin can't be its parent")
     if not isinstance(op["char"], str) or len(op["char"]) != 1:
         raise ValueError("insert's 'char' must be a single character")
     if 0xD800 <= ord(op["char"]) <= 0xDFFF:
