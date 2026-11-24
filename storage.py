@@ -11,7 +11,11 @@ applies it for good, sends it to peers and replies "done" to whoever made it.
 So anything a user was told was accepted survives a crash, even if nobody
 else ever got it. This is a write-ahead log.
 
-Three files per replica, in data/<replica>/:
+Files per replica, in data/<replica>/:
+
+- meta.json: which text algorithm (rga, fuguemax, ...) wrote this folder.
+  Saved ops only make sense to the algorithm that made them, so a replica
+  started with a different one refuses instead of misreading them.
 
 - ops.log: every text op this replica has made or received, one JSON
   envelope per line, only ever appended to. On restart the replica feeds
@@ -54,6 +58,14 @@ class InUse(Exception):
     """Another process is already using this replica's folder."""
 
 
+class WrongAlgorithm(Exception):
+    """The folder was written by a different text algorithm (or its
+    meta.json is unreadable)."""
+
+
+META_FORMAT = 1
+
+
 class Storage:
     def __init__(self, directory):
         self.dir = directory
@@ -87,6 +99,38 @@ class Storage:
             if f is not None:
                 f.close()
         self.ops_file = self.lock_file = None
+
+    # ---- which algorithm wrote this folder ------------------------------------
+
+    def claim_algorithm(self, algorithm, known):
+        """Check this folder was written by `algorithm`, or mark it as such
+        if it's new. Call after lock() and before reading anything else.
+
+        A folder with saved data but no meta.json was written before
+        meta.json existed, when RGA was the only algorithm: it counts as RGA.
+        """
+        meta_path = os.path.join(self.dir, "meta.json")
+        if os.path.exists(meta_path):
+            try:
+                with open(meta_path) as f:
+                    meta = json.load(f)
+                found = meta["text_algorithm"]
+                ok = meta.get("format") == META_FORMAT and found in known
+            except (ValueError, KeyError, TypeError):
+                ok = False
+            if not ok:
+                raise WrongAlgorithm(f"{meta_path} is damaged or from a newer version")
+        elif has_data(self.dir):
+            found = "rga"
+        else:
+            found = algorithm
+        if found != algorithm:
+            raise WrongAlgorithm(
+                f"{self.dir} was written by {found}, not {algorithm}; "
+                "start with --fresh to throw it away"
+            )
+        if not os.path.exists(meta_path):
+            write_atomically(meta_path, json.dumps({"format": META_FORMAT, "text_algorithm": algorithm}))
 
     # ---- incarnation ---------------------------------------------------------
 
@@ -178,6 +222,27 @@ def fsync_folder(path):
         os.fsync(folder)
     finally:
         os.close(folder)
+
+
+def written_by(directory):
+    """Which text algorithm a replica folder belongs to, or None if it's
+    new. Doesn't lock or change anything (run.py uses it to explain a
+    mismatch before starting replicas that would refuse)."""
+    meta_path = os.path.join(directory, "meta.json")
+    if os.path.exists(meta_path):
+        try:
+            with open(meta_path) as f:
+                return json.load(f)["text_algorithm"]
+        except (ValueError, KeyError, TypeError):
+            return "something unreadable"
+    return "rga" if has_data(directory) else None
+
+
+def has_data(directory):
+    """True if a replica folder holds saved text ops or a counter/set."""
+    ops = os.path.join(directory, "ops.log")
+    has_ops = os.path.exists(ops) and os.path.getsize(ops) > 0
+    return has_ops or os.path.exists(os.path.join(directory, "state.json"))
 
 
 def in_use(directory):

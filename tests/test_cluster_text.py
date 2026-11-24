@@ -118,7 +118,8 @@ def fake_peer_sends(cluster, to, envelopes):
     """Send ops to a replica as if they came from replica B."""
     b_inc = cluster.state("B")["incarnation"]
     with connect(f"ws://{HOST}:{cluster.port(to)}") as ws:
-        ws.send(json.dumps({"v": 1, "type": "ops", "from": "B", "inc": b_inc, "ops": envelopes}))
+        ws.send(json.dumps({"v": 1, "type": "ops", "from": "B", "inc": b_inc,
+                            "text_algorithm": "rga", "ops": envelopes}))
 
 
 def h_then_i():

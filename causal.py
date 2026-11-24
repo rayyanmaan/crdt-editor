@@ -37,17 +37,33 @@ An op on the wire (an "envelope"):
 ops are applied as they arrive. An insert whose character is missing is
 guessed into the start of the document, and a delete whose character is
 missing is dropped. A replica that gets ops in the wrong order can then end
-up with different text from the others, and never recover.
+up with different text from the others, and never recover. (RGA only.)
+
+The document itself can be RGA (rga.py) or Fugue/FugueMax (fugue.py). This
+layer doesn't care which: it only uses the methods both have (insert_local,
+delete_local, can_apply, apply, validate, op_origin, text, tombstones).
 """
 
-from rga import RGA, ROOT, encode_id, valid_replica_name, validate_op
+from fugue import Fugue
+from rga import RGA, valid_replica_name
+
+# The text algorithms this layer can run, by the name used in config and
+# messages ("rga" unless CRDT_TEXT says otherwise).
+DOCUMENTS = {
+    "rga": lambda origin: RGA(origin),
+    "fuguemax": lambda origin: Fugue(origin, maximal=True),
+    "fugue": lambda origin: Fugue(origin, maximal=False),
+}
 
 
 class CausalText:
-    def __init__(self, origin, causal=True):
+    def __init__(self, origin, causal=True, algorithm="rga"):
+        if not causal and algorithm != "rga":
+            raise ValueError("the no-buffer experiment only exists for RGA")
         self.origin = origin
         self.causal = causal
-        self.doc = RGA(origin)
+        self.algorithm = algorithm
+        self.doc = DOCUMENTS[algorithm](origin)
         self.seq = 0  # how many ops this origin has made
         self.log = {}  # origin -> {seq: envelope}, every op we've received or made
         self.applied = {}  # origin -> highest seq applied with no gap before it
@@ -81,7 +97,7 @@ class CausalText:
     def receive(self, envelope):
         """Take an op from the network. Duplicates are ignored. Returns how
         many ops got applied as a result (this one and any it unblocked)."""
-        validate_envelope(envelope)
+        self.validate_envelope(envelope)
         origin, seq = envelope["origin"], envelope["seq"]
         known = self.log.get(origin, {}).get(seq)
         if known is not None:
@@ -131,15 +147,9 @@ class CausalText:
 
     def _apply_without_waiting(self, envelope):
         """What happens with no causal delivery: apply now, or guess."""
-        op = envelope["op"]
         origin, seq = envelope["origin"], envelope["seq"]
         self.applied[origin] = max(self.applied.get(origin, 0), seq)
-        if self.doc.can_apply(op):
-            self.doc.apply(op)
-        elif op["kind"] == "insert":
-            # The character it goes after isn't here: guess, at the start.
-            self.doc.apply({**op, "after": encode_id(ROOT)})
-        # A delete of a character that isn't here yet is simply lost.
+        self.doc.guess(envelope["op"])
 
     # ---- repair -------------------------------------------------------------------
 
@@ -197,25 +207,25 @@ class CausalText:
             "buffered": sorted(f"{o}:{s}" for o, s in self.buffer),
             "waited": self.waited,
             "logged": sum(len(ops) for ops in self.log.values()),
-            "tombstones": sum(1 for n in self.doc.nodes[1:] if n.deleted),
+            "tombstones": self.doc.tombstones(),
         }
 
-
-def validate_envelope(envelope):
-    """Exactly {origin, seq, op}, with nothing extra. Together with the limits
-    in validate_op, that bounds an envelope's size, so a batch of
-    REPAIR_BATCH of them always fits in one message."""
-    if not isinstance(envelope, dict):
-        raise ValueError("op envelope must be an object")
-    if set(envelope) != {"origin", "seq", "op"}:
-        raise ValueError("op envelope must have exactly origin, seq and op")
-    if not valid_replica_name(envelope["origin"]):
-        raise ValueError("op envelope needs an origin")
-    seq = envelope.get("seq")
-    if not isinstance(seq, int) or isinstance(seq, bool) or seq < 1:
-        raise ValueError("op envelope needs a seq >= 1")
-    validate_op(envelope.get("op"))
-    op = envelope["op"]
-    if op["kind"] == "insert" and op["id"][1] != envelope["origin"]:
-        # An insert's id names the replica that made it; it must match.
-        raise ValueError("insert id doesn't match the envelope's origin")
+    def validate_envelope(self, envelope):
+        """Exactly {origin, seq, op}, with nothing extra, and an op this
+        algorithm understands. Together with the limits in the op checks,
+        that bounds an envelope's size, so a batch of REPAIR_BATCH of them
+        always fits in one message. Used before anything is saved, too."""
+        if not isinstance(envelope, dict):
+            raise ValueError("op envelope must be an object")
+        if set(envelope) != {"origin", "seq", "op"}:
+            raise ValueError("op envelope must have exactly origin, seq and op")
+        if not valid_replica_name(envelope["origin"]):
+            raise ValueError("op envelope needs an origin")
+        seq = envelope.get("seq")
+        if not isinstance(seq, int) or isinstance(seq, bool) or seq < 1:
+            raise ValueError("op envelope needs a seq >= 1")
+        self.doc.validate(envelope.get("op"))
+        author = self.doc.op_origin(envelope["op"])
+        if author is not None and author != envelope["origin"]:
+            # An insert's id names the replica that made it; it must match.
+            raise ValueError("insert id doesn't match the envelope's origin")

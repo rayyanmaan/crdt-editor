@@ -43,7 +43,7 @@ Ops:
     {"kind": "delete", "target": [5, "B#1"]}
 """
 
-from rga import MissingDependency, decode_id, encode_id, is_id
+from rga import MAX_LAMPORT, MissingDependency, decode_id, encode_id, is_id
 
 ROOT = (0, "")  # the start of the document: the root of the tree
 END = None  # "nothing after it": a right origin at the end of the document
@@ -192,6 +192,25 @@ class Fugue:
             return (-at, n.id)
 
         return key
+
+
+    # ---- what causal.py uses besides insert/delete/apply ---------------------
+
+    @staticmethod
+    def validate(op):
+        validate_op(op)
+
+    @staticmethod
+    def op_origin(op):
+        """Which replica made an insert (deletes don't say)."""
+        return op["id"][1] if op["kind"] == "insert" else None
+
+    def room_for(self, count):
+        """Whether `count` more local inserts fit before IDs run out."""
+        return self.clock + count <= MAX_LAMPORT
+
+    def tombstones(self):
+        return sum(1 for n in self.nodes[1:] if n.deleted)
 
     # ---- for tests and the dashboard ---------------------------------------
 

@@ -90,7 +90,7 @@ class Histories(RuleBasedStateMachine):
         r.connected = set(r.peers)
 
         def send(peer, msg, r=r):
-            self.network.append((peer, {**msg, "from": r.id, "inc": r.incarnation}))
+            self.network.append((peer, r.envelope(msg)))  # what the real send would put on the wire
 
         r.send = send
         return r
@@ -290,12 +290,11 @@ class Histories(RuleBasedStateMachine):
 
 def full_text_state(r):
     """Everything about the text that has to match: every character in
-    document order with what it was typed after and whether it's deleted,
-    and the whole op log. (Not which ops have waited, or the version
+    document order with its place in the structure (what it was typed
+    after, for RGA) and whether it's deleted, and the whole op log. (Not which ops have waited, or the version
     vector, which follow from the log.)"""
-    nodes = [(n.id, n.after, n.char, n.deleted) for n in r.text.doc.nodes]
     log = {origin: dict(ops) for origin, ops in r.text.log.items()}
-    return nodes, log
+    return r.text.doc.structural_state(), log
 
 
 Histories.TestCase.settings = settings(

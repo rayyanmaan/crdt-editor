@@ -169,12 +169,44 @@ class RGA:
             raise MissingDependency(f"delete of {target}, which isn't here yet")
         self.by_id[target].deleted = True  # a tombstone: it keeps its place
 
+    def guess(self, op):
+        """With the causal buffer off (the experiment): apply now if we can,
+        otherwise guess. An insert whose character is missing goes at the
+        start; a delete whose character is missing is lost."""
+        if self.can_apply(op):
+            self.apply(op)
+        elif op["kind"] == "insert":
+            self.apply({**op, "after": encode_id(ROOT)})
+
+    # ---- what causal.py uses besides insert/delete/apply ---------------------
+
+    @staticmethod
+    def validate(op):
+        validate_op(op)
+
+    @staticmethod
+    def op_origin(op):
+        """Which replica made an insert (deletes don't say)."""
+        return op["id"][1] if op["kind"] == "insert" else None
+
+    def room_for(self, count):
+        """Whether `count` more local inserts fit before IDs run out."""
+        return self.clock + count <= MAX_LAMPORT
+
+    def tombstones(self):
+        return sum(1 for n in self.nodes[1:] if n.deleted)
+
     # ---- for tests and the dashboard -----------------------------------------
 
     def state(self):
         """Every node in order, tombstones included. Equal on two replicas
         means they hold exactly the same document, not just the same text."""
         return [(list(n.id), n.char, n.deleted) for n in self.nodes[1:]]
+
+    def structural_state(self):
+        """state() plus what each character was typed after: everything
+        that has to match between replicas."""
+        return [(list(n.id), encode_id(n.after), n.char, n.deleted) for n in self.nodes[1:]]
 
 
 # ---- IDs on the wire --------------------------------------------------------

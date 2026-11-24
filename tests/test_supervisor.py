@@ -255,3 +255,30 @@ def test_fresh_deletes_saved_state_when_nothing_is_running(tmp_path):
     finally:
         proc.send_signal(signal.SIGTERM)
         proc.wait(timeout=10)
+
+
+def test_text_option_reaches_every_replica_and_every_restart(tmp_path):
+    env = {**os.environ, "CRDT_BASE_PORT": str(TEST_BASE_PORT), "CRDT_DATA_DIR": str(tmp_path / "data")}
+    env.pop("CRDT_TEXT", None)
+    proc = subprocess.Popen([sys.executable, "run.py", "--text", "fuguemax"], cwd=ROOT, env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for rid in REPLICA_IDS:
+            assert wait_until(lambda: replica(rid, {"type": "get_state"}))["text_algorithm"] == "fuguemax"
+        supervisor({"type": "kill", "replica": "B"})
+        supervisor({"type": "start", "replica": "B"})
+        assert wait_until(lambda: replica("B", {"type": "get_state"}))["text_algorithm"] == "fuguemax"
+    finally:
+        proc.send_signal(signal.SIGTERM)
+        proc.wait(timeout=10)
+
+
+def test_starting_with_a_different_algorithm_than_the_saved_data_explains_itself(tmp_path):
+    data = tmp_path / "data"
+    (data / "A").mkdir(parents=True)
+    (data / "A" / "ops.log").write_text('{"x": 1}\n')  # from before meta.json: RGA
+    env = {**os.environ, "CRDT_BASE_PORT": str(TEST_BASE_PORT), "CRDT_DATA_DIR": str(data)}
+    result = subprocess.run([sys.executable, "run.py", "--text", "fuguemax"], cwd=ROOT, env=env,
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode != 0
+    assert "written by rga" in result.stderr and "--fresh" in result.stderr

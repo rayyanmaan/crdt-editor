@@ -9,7 +9,7 @@ import random
 
 import pytest
 
-from causal import CausalText, validate_envelope
+from causal import CausalText
 from test_rga import check_nothing_lost
 
 
@@ -247,7 +247,7 @@ def test_without_the_buffer_a_specific_out_of_order_delivery_goes_wrong():
 )
 def test_malformed_envelopes_are_rejected(bad):
     with pytest.raises(ValueError):
-        validate_envelope(bad)
+        CausalText("X#1").validate_envelope(bad)
     with pytest.raises(ValueError):
         CausalText("Z#1").receive(bad)
 
@@ -332,15 +332,21 @@ def test_an_origin_whose_op_conflicts_is_stopped_and_shown_as_rejected():
     assert b.text() == "a"
 
 
-def test_a_full_batch_of_the_largest_allowed_ops_fits_in_one_message():
+@pytest.mark.parametrize("algorithm", ["rga", "fuguemax"])
+def test_a_full_batch_of_the_largest_allowed_ops_fits_in_one_message(algorithm):
     from config import MAX_MESSAGE_BYTES, REPAIR_BATCH
     from protocol import encode
     from rga import MAX_LAMPORT, MAX_NAME
     name = "N" * MAX_NAME
-    biggest = {"origin": name, "seq": MAX_LAMPORT,
-               "op": {"kind": "insert", "id": [MAX_LAMPORT, name], "after": [MAX_LAMPORT - 1, name], "char": "\U0010ffff"}}
-    validate_envelope(biggest)
-    message = {"type": "ops", "from": "A", "inc": MAX_LAMPORT, "ops": [biggest] * REPAIR_BATCH}
+    if algorithm == "rga":
+        op = {"kind": "insert", "id": [MAX_LAMPORT, name], "after": [MAX_LAMPORT - 1, name], "char": "\U0010ffff"}
+    else:  # Fugue ops are the biggest: a parent and a right origin as well
+        op = {"kind": "insert", "id": [MAX_LAMPORT, name], "parent": [MAX_LAMPORT - 1, name],
+              "side": "R", "right_origin": [MAX_LAMPORT - 2, name], "char": "\U0010ffff"}
+    biggest = {"origin": name, "seq": MAX_LAMPORT, "op": op}
+    CausalText("X#1", algorithm=algorithm).validate_envelope(biggest)
+    message = {"type": "ops", "from": "A", "inc": MAX_LAMPORT, "text_algorithm": "fuguemax",
+               "ops": [biggest] * REPAIR_BATCH}
     assert len(encode(message)) < MAX_MESSAGE_BYTES
 
 
@@ -355,4 +361,20 @@ def test_a_full_batch_of_the_largest_allowed_ops_fits_in_one_message():
 )
 def test_oversized_or_padded_envelopes_are_rejected(bad):
     with pytest.raises(ValueError):
-        validate_envelope(bad)
+        CausalText("X#1").validate_envelope(bad)
+
+
+def test_the_no_buffer_experiment_is_rga_only():
+    with pytest.raises(ValueError):
+        CausalText("A#1", causal=False, algorithm="fuguemax")
+
+
+@pytest.mark.parametrize("algorithm", ["fuguemax", "fugue"])
+def test_fugue_through_the_causal_layer_buffers_and_converges(algorithm):
+    a = CausalText("A#1", algorithm=algorithm)
+    ops = [a.insert(i, ch) for i, ch in enumerate("hi")]
+    b = CausalText("B#1", algorithm=algorithm)
+    assert b.receive(ops[1]) == 0  # "i" waits for "h"
+    assert b.summary()["buffered"] == ["A#1:2"]
+    assert b.receive(ops[0]) == 2
+    assert b.text() == "hi" and b.doc.structural_state() == a.doc.structural_state()

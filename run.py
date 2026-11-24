@@ -1,7 +1,8 @@
 """Start every replica as a separate process and keep control of them.
 
-Usage:  python run.py           (Ctrl-C stops everything)
-        python run.py --fresh   delete what the replicas saved, and start from nothing
+Usage:  python run.py                  (Ctrl-C stops everything)
+        python run.py --fresh          delete what the replicas saved, and start from nothing
+        python run.py --text fuguemax  which text CRDT: rga (default), fuguemax or fugue
 
 Each replica is a real OS process with its own memory, so the only way they
 can share anything is over the network. You can also start them one by one
@@ -30,6 +31,7 @@ The supervisor and proxy are test tools. Replicas never talk to the
 supervisor, and without run.py they connect to each other directly.
 """
 
+import argparse
 import asyncio
 import contextlib
 import logging
@@ -43,10 +45,10 @@ from websockets.asyncio.server import serve
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 
-from config import ALLOWED_ORIGINS, DATA_DIR, HOST, REPLICAS, SUPERVISOR_PORT
+from config import ALLOWED_ORIGINS, DATA_DIR, HOST, REPLICAS, SUPERVISOR_PORT, TEXT_ALGORITHMS
 from protocol import SUPERVISOR_TYPES, BadMessage, decode, encode
 from proxy import Network
-from storage import in_use
+from storage import in_use, written_by
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -203,7 +205,14 @@ def main():
         level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s", datefmt="%H:%M:%S"
     )
     logging.getLogger("websockets").setLevel(logging.WARNING)
-    if sys.argv[1:] == ["--fresh"]:
+    parser = argparse.ArgumentParser(description="Start the replicas, the fake network and the dashboard.")
+    parser.add_argument("--fresh", action="store_true", help="delete what the replicas saved first")
+    parser.add_argument("--text", choices=TEXT_ALGORITHMS, help="which text CRDT every replica uses")
+    args = parser.parse_args()
+    if args.text:
+        # Every replica this run.py starts or restarts gets it from here.
+        os.environ["CRDT_TEXT"] = args.text
+    if args.fresh:
         # Only each replica's own folder, never the whole DATA_DIR, in case
         # it was pointed somewhere that holds other things. Refuse while a
         # replica is running: it would keep writing to files we deleted.
@@ -215,8 +224,12 @@ def main():
             if os.path.exists(folder):
                 shutil.rmtree(folder)  # an error here stops us, rather than half a reset
         log.info("deleted saved state, starting fresh")
-    elif sys.argv[1:]:
-        sys.exit("usage: python run.py [--fresh]")
+    chosen = os.environ.get("CRDT_TEXT", "rga")
+    for rid in REPLICAS:
+        found = written_by(os.path.join(DATA_DIR, rid))
+        if found not in (None, chosen):
+            sys.exit(f"replica {rid}'s saved data was written by {found}, not {chosen}: "
+                     f"use --text {found}, or --fresh to throw it away")
     asyncio.run(supervise())
 
 

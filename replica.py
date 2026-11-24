@@ -50,16 +50,15 @@ import websockets
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 
-from causal import CausalText, validate_envelope
+from causal import CausalText
 from config import (
-    ALLOWED_ORIGINS, CAUSAL_BUFFER, DATA_DIR, HOST, LINK_PORTS, MAX_INSERT_CHARS, MAX_MESSAGE_BYTES,
+    ALLOWED_ORIGINS, CAUSAL_BUFFER, DATA_DIR, HOST, TEXT_ALGORITHM, TEXT_ALGORITHMS, LINK_PORTS, MAX_INSERT_CHARS, MAX_MESSAGE_BYTES,
     OUTBOX_LIMIT, RECONNECT_DELAY, REPAIR_BATCH, REPLICAS, SUSPECT_AFTER, SYNC_INTERVAL, USE_PROXY,
 )
 from gcounter import GCounter
 from orset import ORSet
 from protocol import COMMAND_TYPES, BadMessage, decode, encode
-from rga import MAX_LAMPORT
-from storage import Storage
+from storage import CorruptLog, InUse, Storage, WrongAlgorithm
 
 
 class Replica:
@@ -73,6 +72,8 @@ class Replica:
         # Everything this replica accepts is saved here before it counts.
         self.storage = Storage(os.path.join(DATA_DIR, replica_id))
         self.storage.lock()  # a second copy of this replica stops here
+        # Saved ops only make sense to the algorithm that wrote them.
+        self.storage.claim_algorithm(TEXT_ALGORITHM, TEXT_ALGORITHMS)
 
         # Which run of this replica this is. A restarted replica gets a new
         # incarnation, so nothing it creates can clash with what its previous
@@ -91,7 +92,7 @@ class Replica:
         self.tags_made = 0
         # The shared text. Its ops are named after this run (the slot), so a
         # restarted replica starts a fresh sequence of op numbers.
-        self.text = CausalText(self.slot, causal=CAUSAL_BUFFER)
+        self.text = CausalText(self.slot, causal=CAUSAL_BUFFER, algorithm=TEXT_ALGORITHM)
         # What an earlier run saved: counter, set and text ops.
         self.recovered_ops = self.recover()
 
@@ -107,6 +108,9 @@ class Replica:
         # the wall clock can.
         self.last_heard = {}
         self.peer_incarnation = {}
+        # Which text algorithm each peer says it runs. A peer running a
+        # different one can share the counter and set, but not the text.
+        self.peer_algorithm = {}
 
     # ---- saving to disk ----------------------------------------------------
 
@@ -200,6 +204,15 @@ class Replica:
                 self.log.info("%s restarted (new incarnation %d)", sender, msg["inc"])
             self.peer_incarnation[sender] = msg["inc"]
 
+        algorithm = msg.get("text_algorithm")
+        if algorithm != self.peer_algorithm.get(sender):
+            self.peer_algorithm[sender] = algorithm
+            if algorithm != TEXT_ALGORITHM:
+                self.log.warning("%s runs text algorithm %r, we run %r: ignoring its text",
+                                 sender, algorithm, TEXT_ALGORITHM)
+        if msg["type"] in ("vv", "ops") and algorithm != TEXT_ALGORITHM:
+            return  # before anything is saved or any vector changes
+
         if msg["type"] == "hello":
             self.log.info("%s says hello", sender)
         elif msg["type"] == "sync":
@@ -263,7 +276,7 @@ class Replica:
         new = {}
         for envelope in ops:
             try:
-                validate_envelope(envelope)
+                self.text.validate_envelope(envelope)
             except ValueError:
                 continue  # receive() will log it
             key = (envelope["origin"], envelope["seq"])
@@ -333,7 +346,7 @@ class Replica:
             return {"type": "error", "error": "index out of range"}
         if any(0xD800 <= ord(ch) <= 0xDFFF for ch in text):
             return {"type": "error", "error": "text contains a lone surrogate"}
-        if self.text.doc.clock + len(text) > MAX_LAMPORT:
+        if not self.text.doc.room_for(len(text)):
             # Otherwise the first characters would go in and a later one
             # fail, leaving edits in memory that were never saved.
             return {"type": "error", "error": "out of character ids"}
@@ -376,7 +389,7 @@ class Replica:
     def sync_message(self, counter, set_):
         """The exact message a sync sends, including the envelope fields."""
         return {
-            "type": "sync", "from": self.id, "inc": self.incarnation,
+            "type": "sync", "from": self.id, "inc": self.incarnation, "text_algorithm": TEXT_ALGORITHM,
             "counter": counter.to_dict(), "set": set_.to_dict(),
         }
 
@@ -393,6 +406,7 @@ class Replica:
             "type": "state",
             "id": self.id,
             "incarnation": self.incarnation,
+            "text_algorithm": TEXT_ALGORITHM,
             "recovered_ops": self.recovered_ops,  # text ops loaded from disk at startup
             "counter": self.counter.value(),
             "slots": self.counter.to_dict(),
@@ -403,6 +417,7 @@ class Replica:
                     "status": self.peer_status(p),
                     "link_up": p in self.connected,
                     "incarnation": self.peer_incarnation.get(p),
+                    "text_algorithm": self.peer_algorithm.get(p),
                     # Seconds since we last heard from them, for the dashboard.
                     "last_heard_ago": (
                         round(time.monotonic() - self.last_heard[p], 1)
@@ -415,6 +430,7 @@ class Replica:
         }
         if full:
             state["text_doc"] = self.text.doc.state()
+            state["text_structure"] = self.text.doc.structural_state()
         return state
 
     # ---- sending ---------------------------------------------------------
@@ -424,11 +440,15 @@ class Replica:
         if peer not in self.connected:
             return
         try:
-            self.outbox[peer].put_nowait({**msg, "from": self.id, "inc": self.incarnation})
+            self.outbox[peer].put_nowait(self.envelope(msg))
         except asyncio.QueueFull:
             # The link is backed up, so this message is dropped. That's safe
             # only because every sync carries the full state.
             pass
+
+    def envelope(self, msg):
+        """Who we are, which run, and which text algorithm, on every message."""
+        return {**msg, "from": self.id, "inc": self.incarnation, "text_algorithm": TEXT_ALGORITHM}
 
     async def keep_link_open(self, peer):
         """Keep an outgoing link to one peer alive, reconnecting forever.
@@ -445,7 +465,7 @@ class Replica:
                 async with connect(url) as ws:
                     self.connected.add(peer)
                     self.log.info("link to %s is up", peer)
-                    await ws.send(encode({"type": "hello", "from": self.id, "inc": self.incarnation}))
+                    await ws.send(encode(self.envelope({"type": "hello"})))
                     while True:
                         msg = await self.outbox[peer].get()
                         await ws.send(encode(msg))
@@ -515,12 +535,18 @@ def valid_vector(vector):
 def main():
     if len(sys.argv) != 2 or sys.argv[1] not in REPLICAS:
         sys.exit(f"usage: python replica.py <{'|'.join(REPLICAS)}>")
+    if TEXT_ALGORITHM not in TEXT_ALGORITHMS:
+        sys.exit(f"CRDT_TEXT must be one of {', '.join(TEXT_ALGORITHMS)}")
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s", datefmt="%H:%M:%S"
     )
     logging.getLogger("websockets").setLevel(logging.WARNING)  # hide library chatter
     try:
-        asyncio.run(Replica(sys.argv[1]).run())
+        replica = Replica(sys.argv[1])
+    except (InUse, WrongAlgorithm, CorruptLog) as e:
+        sys.exit(f"replica {sys.argv[1]} can't start: {e}")
+    try:
+        asyncio.run(replica.run())
     except KeyboardInterrupt:
         pass
 

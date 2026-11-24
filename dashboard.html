@@ -111,7 +111,7 @@
     </div>
     <div class="meta incarnation"></div>
     <section>
-      <h3>Text (RGA)</h3>
+      <h3 class="text-title">Text</h3>
       <div class="doc"></div>
       <form class="row type-form" style="margin-top:8px">
         <input class="typed" placeholder="type here" maxlength="200" autocomplete="off">
@@ -447,6 +447,8 @@ function render(rid) {
 
   el.querySelector(".incarnation").textContent =
     `incarnation ${state.incarnation} · ${state.recovered_ops} text edits loaded from disk`;
+  const names = {rga: "RGA", fuguemax: "FugueMax", fugue: "Fugue"};
+  el.querySelector(".text-title").textContent = `Text (${names[state.text_algorithm] || state.text_algorithm})`;
   const t = state.text;
   el.querySelector(".doc").textContent = t.text;
   const applied = Object.entries(t.applied).map(([origin, n]) => `${origin.split("#")[0]}#…${origin.slice(-4)}:${n}`);
@@ -492,6 +494,10 @@ function render(rid) {
     st.append(pill);
     const ago = document.createElement("td");
     ago.textContent = info.last_heard_ago === null ? "never heard" : `heard ${info.last_heard_ago}s ago`;
+    if (info.text_algorithm && info.text_algorithm !== state.text_algorithm) {
+      // It can share the counter and set, but its text is ignored.
+      ago.textContent += ` · runs ${info.text_algorithm}, so its text is ignored`;
+    }
     tr.append(name, st, ago);
     return tr;
   }));
