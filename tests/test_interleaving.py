@@ -17,12 +17,14 @@ These tests pin that behaviour, so the comparison with FugueMax later is
 against something real, not a claim.
 """
 
+import pytest
+
 from rga import RGA
 
 from cluster import wait_until
 from test_cluster_text import Edits, everyone_has, text_of
 from test_network_faults import heal, net, partition  # noqa: F401 (net is a fixture)
-from test_supervisor import run_py  # noqa: F401 (a fixture net needs)
+from test_supervisor import run_py, run_py_text  # noqa: F401 (fixtures net needs)
 
 
 def type_concurrently(word_a, word_b, backwards):
@@ -61,8 +63,9 @@ def test_words_typed_forwards_stay_in_one_piece():
     assert a.text() == b.text() == "catdog"
 
 
-def test_backwards_typing_interleaves_on_real_replicas_too(net):  # noqa: F811
-    """The same as the smallest case, on three processes, through the proxy."""
+def type_backwards_while_partitioned(net):  # noqa: F811
+    """A types "ab" and B types "xy", both backwards, each cut off from
+    everyone; then the network heals. Returns the edits."""
     # Every replica on its own, so A and B can't hear each other even through C.
     partition("A", "B", "C")
     edits = Edits()
@@ -76,4 +79,17 @@ def test_backwards_typing_interleaves_on_real_replicas_too(net):  # noqa: F811
 
     heal()
     wait_until(lambda: everyone_has(net, edits))
+    return edits
+
+
+def test_backwards_typing_interleaves_on_real_replicas_too(net):  # noqa: F811
+    """The same as the smallest case, on three processes, through the proxy."""
+    type_backwards_while_partitioned(net)
     assert text_of(net, "C") == "xayb"
+
+
+@pytest.mark.parametrize("run_py_text", ["fuguemax"])
+def test_fuguemax_keeps_backwards_typing_apart_on_real_replicas(net):  # noqa: F811
+    type_backwards_while_partitioned(net)
+    assert text_of(net, "C") in ("abxy", "xyab")
+    assert net.state("C")["text_algorithm"] == "fuguemax"

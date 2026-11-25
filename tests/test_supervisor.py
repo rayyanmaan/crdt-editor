@@ -59,8 +59,16 @@ def child_pids(proc):
 
 
 @pytest.fixture
-def run_py(tmp_path):
-    env = {**os.environ, "CRDT_BASE_PORT": str(TEST_BASE_PORT), "CRDT_DATA_DIR": str(tmp_path / "data")}
+def run_py_text():
+    """Which text CRDT run_py starts the replicas with. A test can change it
+    with @pytest.mark.parametrize("run_py_text", [...])."""
+    return "rga"
+
+
+@pytest.fixture
+def run_py(tmp_path, run_py_text):
+    env = {**os.environ, "CRDT_BASE_PORT": str(TEST_BASE_PORT), "CRDT_DATA_DIR": str(tmp_path / "data"),
+           "CRDT_TEXT": run_py_text}
     with open(tmp_path / "run.log", "w") as log:
         proc = subprocess.Popen(
             [sys.executable, "run.py"], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT
@@ -232,11 +240,16 @@ def test_dashboard_page_ignores_a_query_string(run_py):
 def test_fresh_refuses_while_replicas_are_running(run_py, tmp_path):
     env = {**os.environ, "CRDT_BASE_PORT": str(TEST_BASE_PORT), "CRDT_DATA_DIR": str(tmp_path / "data")}
     wait_until(lambda: replica("A", {"type": "get_state"}))
-    second = subprocess.run(
-        [sys.executable, "run.py", "--fresh"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=10
-    )
+    second = subprocess.Popen([sys.executable, "run.py", "--fresh"], cwd=ROOT, env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    try:
+        _, stderr = second.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        second.send_signal(signal.SIGTERM)
+        second.communicate(timeout=10)
+        raise AssertionError("run.py --fresh started instead of refusing")
     assert second.returncode != 0
-    assert "still running" in second.stderr
+    assert "still running" in stderr
     assert (tmp_path / "data" / "A" / "incarnation").exists()  # nothing deleted
 
 
@@ -278,7 +291,14 @@ def test_starting_with_a_different_algorithm_than_the_saved_data_explains_itself
     (data / "A").mkdir(parents=True)
     (data / "A" / "ops.log").write_text('{"x": 1}\n')  # from before meta.json: RGA
     env = {**os.environ, "CRDT_BASE_PORT": str(TEST_BASE_PORT), "CRDT_DATA_DIR": str(data)}
-    result = subprocess.run([sys.executable, "run.py", "--text", "fuguemax"], cwd=ROOT, env=env,
-                            capture_output=True, text=True, timeout=10)
-    assert result.returncode != 0
-    assert "written by rga" in result.stderr and "--fresh" in result.stderr
+    proc = subprocess.Popen([sys.executable, "run.py", "--text", "fuguemax"], cwd=ROOT, env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    try:
+        _, stderr = proc.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        # It started instead of refusing. SIGTERM, so it stops its replicas too.
+        proc.send_signal(signal.SIGTERM)
+        proc.communicate(timeout=10)
+        raise AssertionError("run.py started instead of refusing")
+    assert proc.returncode != 0
+    assert "written by rga" in stderr and "--fresh" in stderr

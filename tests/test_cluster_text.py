@@ -18,6 +18,12 @@ from conftest import all_links_up
 from test_rga import check_nothing_lost
 
 
+
+@pytest.fixture(params=["rga", "fuguemax"])
+def text_algorithm(request):
+    """Every test here runs once with RGA and once with FugueMax."""
+    return request.param
+
 class Edits:
     """Every op the test's edits produced, to check replicas against."""
 
@@ -117,20 +123,26 @@ def test_ops_from_a_dead_replica_are_recovered_from_a_third(cluster):
 def fake_peer_sends(cluster, to, envelopes):
     """Send ops to a replica as if they came from replica B."""
     b_inc = cluster.state("B")["incarnation"]
+    algorithm = cluster.state(to)["text_algorithm"]
     with connect(f"ws://{HOST}:{cluster.port(to)}") as ws:
         ws.send(json.dumps({"v": 1, "type": "ops", "from": "B", "inc": b_inc,
-                            "text_algorithm": "rga", "ops": envelopes}))
+                            "text_algorithm": algorithm, "ops": envelopes}))
 
 
-def h_then_i():
-    """Two ops from an origin that isn't one of our replicas: "h", then "i" after it."""
-    h = {"origin": "X#1", "seq": 1, "op": {"kind": "insert", "id": [1, "X#1"], "after": None, "char": "h"}}
-    i = {"origin": "X#1", "seq": 2, "op": {"kind": "insert", "id": [2, "X#1"], "after": [1, "X#1"], "char": "i"}}
-    return h, i
+def h_then_i(algorithm="rga"):
+    """Two ops from an origin that isn't one of our replicas: "h", then "i"
+    after it, in the op format of `algorithm`."""
+    if algorithm == "rga":
+        h_op = {"kind": "insert", "id": [1, "X#1"], "after": None, "char": "h"}
+        i_op = {"kind": "insert", "id": [2, "X#1"], "after": [1, "X#1"], "char": "i"}
+    else:  # Fugue: "h" a right child of the start, "i" a right child of "h"
+        h_op = {"kind": "insert", "id": [1, "X#1"], "parent": None, "side": "R", "right_origin": None, "char": "h"}
+        i_op = {"kind": "insert", "id": [2, "X#1"], "parent": [1, "X#1"], "side": "R", "right_origin": None, "char": "i"}
+    return {"origin": "X#1", "seq": 1, "op": h_op}, {"origin": "X#1", "seq": 2, "op": i_op}
 
 
-def test_op_that_arrives_early_waits_in_the_buffer(cluster):
-    h, i = h_then_i()
+def test_op_that_arrives_early_waits_in_the_buffer(cluster, text_algorithm):
+    h, i = h_then_i(text_algorithm)
     fake_peer_sends(cluster, "A", [i])  # "i" before the "h" it goes after
     wait_until(lambda: cluster.state("A")["text"]["buffered"] == ["X#1:2"])
     assert text_of(cluster, "A") == ""

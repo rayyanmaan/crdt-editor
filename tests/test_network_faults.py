@@ -13,7 +13,7 @@ import pytest
 from cluster import Cluster, wait_until
 from config import REPLICA_IDS
 from test_cluster_text import Edits, everyone_has, text_of
-from test_supervisor import run_py, supervisor  # noqa: F401 (run_py is a fixture)
+from test_supervisor import run_py, run_py_text, supervisor  # noqa: F401 (fixtures)
 
 
 @pytest.fixture

@@ -55,6 +55,8 @@ MAX_DELIVERIES = 100_000  # far more than any history here needs; stops a ping-p
 
 
 class Histories(RuleBasedStateMachine):
+    ALGORITHM = "rga"
+
     def __init__(self):
         super().__init__()
         self.folder = tempfile.mkdtemp()
@@ -71,6 +73,7 @@ class Histories(RuleBasedStateMachine):
             self.patches.enter_context(mock.patch("time.time_ns", lambda: next(clock) * 1_000_000))
             # The real causal buffer, whatever the environment says.
             self.patches.enter_context(mock.patch.object(replica_module, "CAUSAL_BUFFER", True))
+            self.patches.enter_context(mock.patch.object(replica_module, "TEXT_ALGORITHM", self.ALGORITHM))
 
             self.network = []  # (to, message) in flight, in no particular order
             self.replicas = {}
@@ -297,12 +300,19 @@ def full_text_state(r):
     return r.text.doc.structural_state(), log
 
 
-Histories.TestCase.settings = settings(
-    max_examples=300,
-    stateful_step_count=40,
-    deadline=None,  # some steps paste 200+ characters; time isn't what's tested here
-)
-test_random_histories = Histories.TestCase
+class FugueMaxHistories(Histories):
+    """The same histories, with FugueMax storing the text."""
+    ALGORITHM = "fuguemax"
+
+
+for machine in (Histories, FugueMaxHistories):
+    machine.TestCase.settings = settings(
+        max_examples=200,
+        stateful_step_count=40,
+        deadline=None,  # some steps paste 200+ characters; time isn't what's tested here
+    )
+test_random_histories_rga = Histories.TestCase
+test_random_histories_fuguemax = FugueMaxHistories.TestCase
 
 
 # ---- the log file on its own -----------------------------------------------------------

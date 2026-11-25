@@ -18,7 +18,7 @@ import time
 import pytest
 
 from cluster import ROOT, TEST_BASE_PORT, send_command, wait_until
-from test_supervisor import SUPERVISOR, run_py, supervisor  # noqa: F401 (run_py is a fixture)
+from test_supervisor import SUPERVISOR, run_py, run_py_text, supervisor  # noqa: F401 (fixtures)
 
 DRIVER = os.path.join(ROOT, "tests", "dashboard_driver.mjs")
 

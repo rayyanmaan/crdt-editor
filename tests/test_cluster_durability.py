@@ -9,11 +9,19 @@ import random
 import threading
 import time
 
+import pytest
+
 from cluster import wait_until
 from config import REPLICA_IDS
 from conftest import all_links_up
 from test_cluster_text import Edits, everyone_has, text_of
 
+
+
+@pytest.fixture(params=["rga", "fuguemax"])
+def text_algorithm(request):
+    """Every test here runs once with RGA and once with FugueMax."""
+    return request.param
 
 def test_edits_made_alone_survive_a_crash(cluster):
     # A is the only one running, so nobody else can get its edits.

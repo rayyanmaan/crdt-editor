@@ -27,9 +27,16 @@ def replicas_save_to_a_temporary_folder(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def cluster(tmp_path):
+def text_algorithm():
+    """Which text CRDT the cluster runs. A test module can override this
+    fixture with params=[...] to run every test for several algorithms."""
+    return "rga"
+
+
+@pytest.fixture
+def cluster(tmp_path, text_algorithm):
     """Three running replicas, all connected. Killed after the test."""
-    c = Cluster(str(tmp_path))
+    c = Cluster(str(tmp_path), extra_env={"CRDT_TEXT": text_algorithm})
     try:
         c.start_all()
         wait_until(lambda: all_links_up(c))
