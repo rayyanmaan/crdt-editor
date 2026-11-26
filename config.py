@@ -72,10 +72,11 @@ REPAIR_BATCH = 200
 # Most characters one "insert" command may type at once.
 MAX_INSERT_CHARS = 1000
 
-# Which text CRDT the replicas use: "rga" (Roh et al.), "fuguemax" or
-# "fugue" (Weidner & Kleppmann). Every replica in a cluster must use the same
+# How the replicas store the text: "rga" (Roh et al.), "fuguemax" or "fugue"
+# (Weidner & Kleppmann), or "lww", the last-writer-wins baseline that loses
+# edits on purpose (lww.py). Every replica in a cluster must use the same
 # one; `python run.py --text fuguemax` sets it for all of them.
-TEXT_ALGORITHMS = ("rga", "fuguemax", "fugue")
+TEXT_ALGORITHMS = ("rga", "fuguemax", "fugue", "lww")
 TEXT_ALGORITHM = os.environ.get("CRDT_TEXT", "rga")
 
 # The causal buffer holds back text ops that arrive before what they depend

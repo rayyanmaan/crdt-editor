@@ -13,7 +13,6 @@ import signal
 import socket
 import subprocess
 import time
-import time
 
 import pytest
 
@@ -220,7 +219,10 @@ def test_page_says_so_when_run_py_goes_away(page, run_py):  # noqa: F811
     assert "run.py" in page.eval("document.getElementById('error').textContent")
 
 
-def test_text_typed_in_one_panel_appears_in_every_panel(page):
+@pytest.mark.parametrize("run_py_text", ["rga", "fuguemax", "lww"])
+def test_text_typed_in_one_panel_appears_in_every_panel(page, run_py_text):
+    title = {"rga": "Text (RGA)", "fuguemax": "Text (FugueMax)", "lww": "Text (last writer wins)"}
+    wait_until(lambda: page.eval("document.querySelector('.text-title').textContent") == title[run_py_text])
     page.type("A", "hello ")
     wait_until(lambda: everywhere(page, lambda p: p["text"] == "hello "))
     page.type("C", "world")

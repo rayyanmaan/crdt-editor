@@ -56,6 +56,7 @@ from config import (
     OUTBOX_LIMIT, RECONNECT_DELAY, REPAIR_BATCH, REPLICAS, SUSPECT_AFTER, SYNC_INTERVAL, USE_PROXY,
 )
 from gcounter import GCounter
+from lww import LWWText
 from orset import ORSet
 from protocol import COMMAND_TYPES, BadMessage, decode, encode
 from storage import CorruptLog, InUse, Storage, WrongAlgorithm
@@ -91,8 +92,13 @@ class Replica:
         # makes tags nobody has used.
         self.tags_made = 0
         # The shared text. Its ops are named after this run (the slot), so a
-        # restarted replica starts a fresh sequence of op numbers.
-        self.text = CausalText(self.slot, causal=CAUSAL_BUFFER, algorithm=TEXT_ALGORITHM)
+        # restarted replica starts a fresh sequence of op numbers. In the
+        # last-writer-wins baseline there are no ops: the whole text is one
+        # value (self.lww) that travels in the sync with the counter and set.
+        self.lww_mode = TEXT_ALGORITHM == "lww"
+        self.lww = LWWText()
+        self.text = None if self.lww_mode else CausalText(
+            self.slot, causal=CAUSAL_BUFFER, algorithm=TEXT_ALGORITHM)
         # What an earlier run saved: counter, set and text ops.
         self.recovered_ops = self.recover()
 
@@ -125,9 +131,13 @@ class Replica:
         if saved is not None:
             self.counter = GCounter.from_dict(saved["counter"])
             self.set = ORSet.from_dict(saved["set"])
+            if self.lww_mode:
+                self.lww = LWWText.from_dict(saved["lww"])
         envelopes, cut = self.storage.load_ops()
         if cut:
             self.log.warning("cut %d bytes of half-written log (a crash mid-write)", cut)
+        if self.lww_mode:
+            return 0  # no ops: the text came back with state.json
         for envelope in envelopes:
             try:
                 self.text.receive(envelope)
@@ -152,8 +162,13 @@ class Replica:
             self.log.critical("can't write to disk (%s), stopping", e)
             os._exit(1)
 
-    def save_counter_and_set(self, counter, set_):
-        self.durably(self.storage.save_state, {"counter": counter.to_dict(), "set": set_.to_dict()})
+    def save_snapshot(self, counter, set_, lww):
+        """Save the counter, set and last-writer-wins text together, as one
+        file. One writer for all three, so saving one can never overwrite
+        another with an older copy."""
+        self.durably(self.storage.save_state, {
+            "counter": counter.to_dict(), "set": set_.to_dict(), "lww": lww.to_dict(),
+        })
 
     # ---- failure detector ------------------------------------------------
 
@@ -210,7 +225,7 @@ class Replica:
             if algorithm != TEXT_ALGORITHM:
                 self.log.warning("%s runs text algorithm %r, we run %r: ignoring its text",
                                  sender, algorithm, TEXT_ALGORITHM)
-        if msg["type"] in ("vv", "ops") and algorithm != TEXT_ALGORITHM:
+        if msg["type"] in ("vv", "ops") and (algorithm != TEXT_ALGORITHM or self.lww_mode):
             return  # before anything is saved or any vector changes
 
         if msg["type"] == "hello":
@@ -222,6 +237,9 @@ class Replica:
             try:
                 their_counter = GCounter.from_dict(msg.get("counter"))
                 their_set = ORSet.from_dict(msg.get("set"))
+                lww = self.lww
+                if self.lww_mode and algorithm == TEXT_ALGORITHM:
+                    lww = self.lww.merge(LWWText.from_dict(msg.get("lww")))
             except ValueError as e:
                 self.log.warning("bad sync from %s: %s", sender, e)
                 return
@@ -237,9 +255,10 @@ class Replica:
                 return
             # Save what we learned too, so we can pass it on even after a
             # crash. Most syncs bring nothing new, and those aren't saved.
-            if counter.to_dict() != self.counter.to_dict() or set_.to_dict() != self.set.to_dict():
-                self.save_counter_and_set(counter, set_)
-            self.counter, self.set = counter, set_
+            if (counter.to_dict() != self.counter.to_dict() or set_.to_dict() != self.set.to_dict()
+                    or lww is not self.lww):
+                self.save_snapshot(counter, set_, lww)
+            self.counter, self.set, self.lww = counter, set_, lww
         elif msg["type"] == "vv":
             # The peer's text version vector, sent separately from the
             # counter/set sync so that sync growing too big can't stop text
@@ -295,7 +314,7 @@ class Replica:
             if self.too_big_to_sync(counter, self.set):
                 return {"type": "error", "error": "state is too big to sync"}
             # On disk before it counts: only then do we say it worked.
-            self.save_counter_and_set(counter, self.set)
+            self.save_snapshot(counter, self.set, self.lww)
             self.counter = counter
             return self.state()
 
@@ -311,7 +330,7 @@ class Replica:
                 # and have every peer reject our syncs from then on.
                 if self.too_big_to_sync(self.counter, new_set):
                     return {"type": "error", "error": "state is too big to sync"}
-                self.save_counter_and_set(self.counter, new_set)
+                self.save_snapshot(self.counter, new_set, self.lww)
                 self.tags_made += 1
                 self.set = new_set
                 return {**self.state(), "tag": tag}
@@ -320,7 +339,7 @@ class Replica:
             tombstoned = new_set.remove(element)
             if self.too_big_to_sync(self.counter, new_set):
                 return {"type": "error", "error": "state is too big to sync"}
-            self.save_counter_and_set(self.counter, new_set)
+            self.save_snapshot(self.counter, new_set, self.lww)
             self.set = new_set
             return {**self.state(), "tombstoned": sorted(tombstoned)}
 
@@ -340,12 +359,15 @@ class Replica:
         index, text = msg.get("index"), msg.get("text")
         if not isinstance(text, str) or not 1 <= len(text) <= MAX_INSERT_CHARS:
             return {"type": "error", "error": f"text must be 1 to {MAX_INSERT_CHARS} characters"}
+        current = self.current_text()
         if index == "end":
-            index = len(self.text.text())
-        if not is_index(index) or index > len(self.text.text()):
+            index = len(current)
+        if not is_index(index) or index > len(current):
             return {"type": "error", "error": "index out of range"}
         if any(0xD800 <= ord(ch) <= 0xDFFF for ch in text):
             return {"type": "error", "error": "text contains a lone surrogate"}
+        if self.lww_mode:
+            return self.write_lww(current[:index] + text + current[index:])
         if not self.text.doc.room_for(len(text)):
             # Otherwise the first characters would go in and a later one
             # fail, leaving edits in memory that were never saved.
@@ -367,16 +389,35 @@ class Replica:
         index, count = msg.get("index"), msg.get("count", 1)
         if not is_index(count) or not 1 <= count <= MAX_INSERT_CHARS:
             return {"type": "error", "error": f"count must be 1 to {MAX_INSERT_CHARS}"}
+        current = self.current_text()
         if index == "last":
-            index = len(self.text.text()) - count
+            index = len(current) - count
         if not is_index(index):
             return {"type": "error", "error": "index must be a whole number"}
-        if index + count > len(self.text.text()):
+        if index + count > len(current):
             return {"type": "error", "error": "range out of the text"}
+        if self.lww_mode:
+            return self.write_lww(current[:index] + current[index + count:])
         envelopes = [self.text.delete(index) for _ in range(count)]
         self.durably(self.storage.append_ops, envelopes)
         self.broadcast_ops(envelopes)
         return {**self.state(), "ops": envelopes}
+
+    def current_text(self):
+        return self.lww.text if self.lww_mode else self.text.text()
+
+    def write_lww(self, text):
+        """Last-writer-wins: one command replaces the whole text with a new
+        version, stamped to beat everything this replica has seen."""
+        try:
+            new = self.lww.write(text, self.slot)
+        except ValueError as e:
+            return {"type": "error", "error": str(e)}
+        if self.too_big_to_sync(self.counter, self.set, new):
+            return {"type": "error", "error": "state is too big to sync"}
+        self.save_snapshot(self.counter, self.set, new)  # on disk before it counts
+        self.lww = new
+        return {**self.state(), "stamp": list(new.stamp)}
 
     def broadcast_ops(self, envelopes):
         """Send new ops to every peer once. If a message is lost, the peer's
@@ -386,15 +427,19 @@ class Replica:
             for peer in self.peers:
                 self.send(peer, {"type": "ops", "ops": batch})
 
-    def sync_message(self, counter, set_):
-        """The exact message a sync sends, including the envelope fields."""
-        return {
+    def sync_message(self, counter, set_, lww=None):
+        """The exact message a sync sends, including the envelope fields.
+        In last-writer-wins mode it carries the whole text too."""
+        msg = {
             "type": "sync", "from": self.id, "inc": self.incarnation, "text_algorithm": TEXT_ALGORITHM,
             "counter": counter.to_dict(), "set": set_.to_dict(),
         }
+        if self.lww_mode:
+            msg["lww"] = (lww or self.lww).to_dict()
+        return msg
 
-    def too_big_to_sync(self, counter, set_):
-        return len(encode(self.sync_message(counter, set_))) > MAX_MESSAGE_BYTES
+    def too_big_to_sync(self, counter, set_, lww=None):
+        return len(encode(self.sync_message(counter, set_, lww))) > MAX_MESSAGE_BYTES
 
     def state(self, full=False):
         """Everything the dashboard and tests need to see about this replica.
@@ -426,9 +471,11 @@ class Replica:
                 }
                 for p in self.peers
             },
-            "text": self.text.summary(),
+            "text": self.text.summary() if not self.lww_mode else {
+                "text": self.lww.text, "stamp": list(self.lww.stamp),
+            },
         }
-        if full:
+        if full and not self.lww_mode:
             state["text_doc"] = self.text.doc.state()
             state["text_structure"] = self.text.doc.structural_state()
         return state
@@ -501,10 +548,10 @@ class Replica:
         """One round of sync: full counter and set, then the text version
         vector, to each peer (all of them by default)."""
         sync = self.sync_message(self.counter, self.set)
-        vector = {"type": "vv", "vv": self.text.version_vector()}
         for peer in self.peers if peers is None else peers:
             self.send(peer, sync)
-            self.send(peer, vector)
+            if not self.lww_mode:
+                self.send(peer, {"type": "vv", "vv": self.text.version_vector()})
 
     # ---- main ------------------------------------------------------------
 
