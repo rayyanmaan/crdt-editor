@@ -225,8 +225,10 @@ class Replica:
             if algorithm != TEXT_ALGORITHM:
                 self.log.warning("%s runs text algorithm %r, we run %r: ignoring its text",
                                  sender, algorithm, TEXT_ALGORITHM)
-        if msg["type"] in ("vv", "ops") and (algorithm != TEXT_ALGORITHM or self.lww_mode):
+        if msg["type"] in ("vv", "ops", "lww") and algorithm != TEXT_ALGORITHM:
             return  # before anything is saved or any vector changes
+        if (msg["type"] in ("vv", "ops") and self.lww_mode) or (msg["type"] == "lww" and not self.lww_mode):
+            return  # the other kind of text message: ops for the CRDTs, lww for the baseline
 
         if msg["type"] == "hello":
             self.log.info("%s says hello", sender)
@@ -237,9 +239,6 @@ class Replica:
             try:
                 their_counter = GCounter.from_dict(msg.get("counter"))
                 their_set = ORSet.from_dict(msg.get("set"))
-                lww = self.lww
-                if self.lww_mode and algorithm == TEXT_ALGORITHM:
-                    lww = self.lww.merge(LWWText.from_dict(msg.get("lww")))
             except ValueError as e:
                 self.log.warning("bad sync from %s: %s", sender, e)
                 return
@@ -255,10 +254,20 @@ class Replica:
                 return
             # Save what we learned too, so we can pass it on even after a
             # crash. Most syncs bring nothing new, and those aren't saved.
-            if (counter.to_dict() != self.counter.to_dict() or set_.to_dict() != self.set.to_dict()
-                    or lww is not self.lww):
-                self.save_snapshot(counter, set_, lww)
-            self.counter, self.set, self.lww = counter, set_, lww
+            if counter.to_dict() != self.counter.to_dict() or set_.to_dict() != self.set.to_dict():
+                self.save_snapshot(counter, set_, self.lww)
+            self.counter, self.set = counter, set_
+        elif msg["type"] == "lww":
+            # Last-writer-wins: the peer's whole text. Keep whichever version
+            # has the bigger stamp, and save it before it can be passed on.
+            try:
+                lww = self.lww.merge(LWWText.from_dict(msg.get("lww")))
+            except ValueError as e:
+                self.log.warning("bad text from %s: %s", sender, e)
+                return
+            if lww is not self.lww:  # merge returns self when nothing changed
+                self.save_snapshot(self.counter, self.set, lww)
+                self.lww = lww
         elif msg["type"] == "vv":
             # The peer's text version vector, sent separately from the
             # counter/set sync so that sync growing too big can't stop text
@@ -413,8 +422,8 @@ class Replica:
             new = self.lww.write(text, self.slot)
         except ValueError as e:
             return {"type": "error", "error": str(e)}
-        if self.too_big_to_sync(self.counter, self.set, new):
-            return {"type": "error", "error": "state is too big to sync"}
+        if len(encode(self.envelope(self.lww_message(new)))) > MAX_MESSAGE_BYTES:
+            return {"type": "error", "error": "text is too big to send"}
         self.save_snapshot(self.counter, self.set, new)  # on disk before it counts
         self.lww = new
         return {**self.state(), "stamp": list(new.stamp)}
@@ -427,19 +436,18 @@ class Replica:
             for peer in self.peers:
                 self.send(peer, {"type": "ops", "ops": batch})
 
-    def sync_message(self, counter, set_, lww=None):
-        """The exact message a sync sends, including the envelope fields.
-        In last-writer-wins mode it carries the whole text too."""
-        msg = {
+    def sync_message(self, counter, set_):
+        """The exact message a sync sends, including the envelope fields."""
+        return {
             "type": "sync", "from": self.id, "inc": self.incarnation, "text_algorithm": TEXT_ALGORITHM,
             "counter": counter.to_dict(), "set": set_.to_dict(),
         }
-        if self.lww_mode:
-            msg["lww"] = (lww or self.lww).to_dict()
-        return msg
 
-    def too_big_to_sync(self, counter, set_, lww=None):
-        return len(encode(self.sync_message(counter, set_, lww))) > MAX_MESSAGE_BYTES
+    def lww_message(self, lww):
+        return {"type": "lww", "lww": lww.to_dict()}
+
+    def too_big_to_sync(self, counter, set_):
+        return len(encode(self.sync_message(counter, set_))) > MAX_MESSAGE_BYTES
 
     def state(self, full=False):
         """Everything the dashboard and tests need to see about this replica.
@@ -546,11 +554,14 @@ class Replica:
 
     def send_sync_round(self, peers=None):
         """One round of sync: full counter and set, then the text version
-        vector, to each peer (all of them by default)."""
+        vector (or, for last-writer-wins, the whole text), to each peer
+        (all of them by default)."""
         sync = self.sync_message(self.counter, self.set)
         for peer in self.peers if peers is None else peers:
             self.send(peer, sync)
-            if not self.lww_mode:
+            if self.lww_mode:
+                self.send(peer, self.lww_message(self.lww))
+            else:
                 self.send(peer, {"type": "vv", "vv": self.text.version_vector()})
 
     # ---- main ------------------------------------------------------------

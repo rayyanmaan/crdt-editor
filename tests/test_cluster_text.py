@@ -50,14 +50,17 @@ def everyone_has(cluster, edits, replicas=REPLICA_IDS):
     expected = {}
     for e in edits.envelopes:
         expected[e["origin"]] = max(expected.get(e["origin"], 0), e["seq"])
-    docs = []
+    docs, structures = [], []
     for rid in replicas:
         state = cluster.full_state(rid)
         text = state["text"]
         if text["buffered"] or text["have"] != expected or text["applied"] != expected:
             return False
         docs.append(state["text_doc"])
-    if any(doc != docs[0] for doc in docs):
+        # The whole structure too (RGA: what each character was typed after;
+        # Fugue: parent, side, right origin), not just the visible order.
+        structures.append(state["text_structure"])
+    if any(doc != docs[0] for doc in docs) or any(s != structures[0] for s in structures):
         return False
     try:
         check_nothing_lost(docs[0], edits.ops())

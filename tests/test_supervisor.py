@@ -286,10 +286,15 @@ def test_text_option_reaches_every_replica_and_every_restart(tmp_path):
         proc.wait(timeout=10)
 
 
-def test_starting_with_a_different_algorithm_than_the_saved_data_explains_itself(tmp_path):
+@pytest.mark.parametrize("folder, expected", [
+    ({"ops.log": '{"x": 1}\n'}, "written by rga"),  # from before meta.json: RGA
+    ({"meta.json": '{"format": 2, "text_algorithm": "fuguemax"}'}, "damaged or from a newer version"),
+])
+def test_starting_with_a_different_algorithm_than_the_saved_data_explains_itself(tmp_path, folder, expected):
     data = tmp_path / "data"
     (data / "A").mkdir(parents=True)
-    (data / "A" / "ops.log").write_text('{"x": 1}\n')  # from before meta.json: RGA
+    for name, content in folder.items():
+        (data / "A" / name).write_text(content)
     env = {**os.environ, "CRDT_BASE_PORT": str(TEST_BASE_PORT), "CRDT_DATA_DIR": str(data)}
     proc = subprocess.Popen([sys.executable, "run.py", "--text", "fuguemax"], cwd=ROOT, env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
@@ -301,4 +306,4 @@ def test_starting_with_a_different_algorithm_than_the_saved_data_explains_itself
         proc.communicate(timeout=10)
         raise AssertionError("run.py started instead of refusing")
     assert proc.returncode != 0
-    assert "written by rga" in stderr and "--fresh" in stderr
+    assert expected in stderr and "--fresh" in stderr

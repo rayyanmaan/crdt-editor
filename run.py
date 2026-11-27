@@ -48,7 +48,7 @@ from websockets.http11 import Response
 from config import ALLOWED_ORIGINS, DATA_DIR, HOST, REPLICAS, SUPERVISOR_PORT, TEXT_ALGORITHMS
 from protocol import SUPERVISOR_TYPES, BadMessage, decode, encode
 from proxy import Network
-from storage import in_use, written_by
+from storage import WrongAlgorithm, in_use, written_by
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -226,7 +226,10 @@ def main():
         log.info("deleted saved state, starting fresh")
     chosen = os.environ.get("CRDT_TEXT", "rga")
     for rid in REPLICAS:
-        found = written_by(os.path.join(DATA_DIR, rid))
+        try:
+            found = written_by(os.path.join(DATA_DIR, rid), TEXT_ALGORITHMS)
+        except WrongAlgorithm as e:
+            sys.exit(f"replica {rid} can't start: {e}; use --fresh to throw it away")
         if found not in (None, chosen):
             sys.exit(f"replica {rid}'s saved data was written by {found}, not {chosen}: "
                      f"use --text {found}, or --fresh to throw it away")

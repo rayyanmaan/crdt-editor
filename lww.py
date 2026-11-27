@@ -16,8 +16,9 @@ every write takes the biggest counter this replica has seen, plus one. So a
 write always beats everything its writer had seen, and two writes made at
 the same time, without seeing each other, are ordered by name.
 
-It travels in the 1 s full-state sync, like the counter and set, and is
-saved in state.json with them.
+It's sent every second in its own "lww" message (not inside the counter/set
+sync, so a big set can't stop the text from getting through), and saved in
+state.json with the counter and set.
 """
 
 from rga import MAX_LAMPORT, valid_replica_name

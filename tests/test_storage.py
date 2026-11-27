@@ -338,7 +338,7 @@ def test_a_folder_from_before_meta_json_counts_as_rga(tmp_path):
     with pytest.raises(WrongAlgorithm):
         Storage(str(tmp_path)).claim_algorithm("fuguemax", KNOWN)
     assert not (tmp_path / "meta.json").exists()  # a refusal doesn't mark it
-    assert written_by(str(tmp_path)) == "rga"
+    assert written_by(str(tmp_path), KNOWN) == "rga"
     Storage(str(tmp_path)).claim_algorithm("rga", KNOWN)
     assert json.loads((tmp_path / "meta.json").read_text())["text_algorithm"] == "rga"
 
@@ -346,11 +346,14 @@ def test_a_folder_from_before_meta_json_counts_as_rga(tmp_path):
 @pytest.mark.parametrize("meta", [
     "not json", "{}", '{"format": 1}', '{"format": 2, "text_algorithm": "rga"}',
     '{"format": 1, "text_algorithm": "quantum"}', "[]",
+    '{"format": true, "text_algorithm": "rga"}', '{"format": 1.0, "text_algorithm": "rga"}',
 ])
 def test_an_unreadable_or_unknown_meta_json_refuses(tmp_path, meta):
     (tmp_path / "meta.json").write_text(meta)
     with pytest.raises(WrongAlgorithm):
         Storage(str(tmp_path)).claim_algorithm("rga", KNOWN)
+    with pytest.raises(WrongAlgorithm):  # run.py's check before starting agrees
+        written_by(str(tmp_path), KNOWN)
 
 
 def test_a_refused_start_does_not_use_up_an_incarnation(data_dir, monkeypatch):

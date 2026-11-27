@@ -110,20 +110,7 @@ class Storage:
         meta.json existed, when RGA was the only algorithm: it counts as RGA.
         """
         meta_path = os.path.join(self.dir, "meta.json")
-        if os.path.exists(meta_path):
-            try:
-                with open(meta_path) as f:
-                    meta = json.load(f)
-                found = meta["text_algorithm"]
-                ok = meta.get("format") == META_FORMAT and found in known
-            except (ValueError, KeyError, TypeError):
-                ok = False
-            if not ok:
-                raise WrongAlgorithm(f"{meta_path} is damaged or from a newer version")
-        elif has_data(self.dir):
-            found = "rga"
-        else:
-            found = algorithm
+        found = written_by(self.dir, known) or algorithm
         if found != algorithm:
             raise WrongAlgorithm(
                 f"{self.dir} was written by {found}, not {algorithm}; "
@@ -224,17 +211,25 @@ def fsync_folder(path):
         os.close(folder)
 
 
-def written_by(directory):
+def written_by(directory, known):
     """Which text algorithm a replica folder belongs to, or None if it's
-    new. Doesn't lock or change anything (run.py uses it to explain a
-    mismatch before starting replicas that would refuse)."""
+    new. Raises WrongAlgorithm if meta.json is damaged, from another
+    format version, or names an algorithm we don't know. Doesn't lock or
+    change anything: replicas use it under their lock, and run.py uses it to
+    explain a problem before starting replicas that would refuse."""
     meta_path = os.path.join(directory, "meta.json")
     if os.path.exists(meta_path):
         try:
             with open(meta_path) as f:
-                return json.load(f)["text_algorithm"]
+                meta = json.load(f)
+            found = meta["text_algorithm"]
+            fmt = meta["format"]
+            # type(...) is int: in Python True == 1 and 1.0 == 1, and neither is a format.
+            if type(fmt) is int and fmt == META_FORMAT and found in known:
+                return found
         except (ValueError, KeyError, TypeError):
-            return "something unreadable"
+            pass
+        raise WrongAlgorithm(f"{meta_path} is damaged or from a newer version")
     return "rga" if has_data(directory) else None
 
 
