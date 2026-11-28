@@ -122,6 +122,13 @@ class Page:
             c.querySelector('.type-form').requestSubmit();
         }})()""")
 
+    def type_at_start(self, rid, text):
+        self.eval(f"""(() => {{
+            const c = {self.card(rid)};
+            c.querySelector('.typed').value = {json.dumps(text)};
+            c.querySelector('.prepend').click();
+        }})()""")
+
     def remove(self, rid, element):
         self.eval(f"""[...{self.card(rid)}.querySelectorAll('.chip')]
             .find(ch => ch.firstChild.textContent === {json.dumps(element)})
@@ -356,3 +363,20 @@ def test_text_and_set_tombstones_are_labelled_separately(page):
     wait_until(lambda: page.eval(f"{card}.querySelector('.text-tombstones').textContent")
                == "Deleted characters kept as tombstones: 1")
     assert page.eval(f"{card}.querySelector('.tombstones').textContent") == "Removed set tags kept as tombstones: 0"
+
+
+@pytest.mark.parametrize("run_py_text, expected", [("rga", {"xayb"}), ("fuguemax", {"abxy", "xyab"})])
+def test_typing_backwards_in_the_page_mixes_rga_up_but_not_fuguemax(page, run_py_text, expected):
+    """README "Things to try": cut A off, type a word backwards with
+    "Add to start" on A and on B, heal."""
+    page.eval("document.querySelector('[data-isolate=\"A\"]').click()")
+    wait_until(lambda: supervisor({"type": "status"})["links"]["A>B"]["cut"])
+    for rid, word in (("A", "ab"), ("B", "xy")):
+        for k in range(len(word) - 1, -1, -1):  # last letter first
+            page.type_at_start(rid, word[k])
+            wait_until(lambda: page.panels()[rid]["text"] == word[k:])
+    page.eval("document.querySelector('#heal').click()")
+    wait_until(lambda: len({p["text"] for p in page.panels().values()}) == 1
+               and len(page.panels()["A"]["text"]) == 4, timeout=15)
+    assert page.panels()["A"]["text"] in expected
+    assert page.problems() == []
