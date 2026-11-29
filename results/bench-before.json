@@ -1,0 +1,27 @@
+{
+  "environment": {
+    "commit": "e4128cc",
+    "uncommitted_changes": false,
+    "python": "3.9.6",
+    "websockets": "13.1",
+    "os": "macOS-26.5.2-arm64-arm-64bit",
+    "cpu": "Apple M5",
+    "memory_bytes": "17179869184",
+    "load_average_at_start": [
+      2.669921875,
+      2.62451171875,
+      2.708984375
+    ],
+    "fsync": "on",
+    "when": "2026-11-15 17:46:54"
+  },
+  "sizes": [
+    1000,
+    2000,
+    4000,
+    8000,
+    16000,
+    32000
+  ],
+  "budget_seconds": 20.0
+}
