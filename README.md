@@ -75,6 +75,8 @@ More detail is in the comments at the top of each file.
 | `fugue.py` | Fugue and FugueMax on their own |
 | `lww.py` | The last-writer-wins baseline |
 | `scenarios.py` | Runs the same scenarios on all three and prints the comparison below |
+| `traces.py` | Downloads real editing traces (pinned version, checked hash) and turns them into CRDT ops |
+| `bench.py`, `MEASURING.md` | Times each layer; what every measurement means |
 | `causal.py` | Edit log, version vectors, causal buffer and repair for the text |
 | `gcounter.py`, `orset.py` | The counter and set CRDTs |
 | `storage.py` | Saving to disk and loading it back |
@@ -112,6 +114,17 @@ One test turns the causal buffer off (`CRDT_CAUSAL_BUFFER=off`) to show what goe
 | A types alone, is killed, restarts | "saved", kept | "saved", kept | "saved", kept |
 
 In every row all three replicas end up with the same text. That's the point: they all converge, but only FugueMax keeps every edit the way it was typed. RGA keeps every character but mixes up backwards typing, and last-writer-wins throws a whole side away. (Which word goes first, like "catdog" vs "dogcat", just depends on the IDs; both are fine.)
+
+## Real editing traces
+
+To test with real typing rather than made-up edits, `traces.py` uses the editing traces collected by Joseph Gentle and Martin Kleppmann (https://github.com/josephg/editing-traces), licensed CC BY 4.0. They aren't stored in this repo; fetch one with:
+
+```
+python traces.py fetch friendsforever_flat
+python traces.py check friendsforever_flat
+```
+
+`fetch` downloads a pinned version and refuses it if its SHA-256 doesn't match. `check` replays the trace two independent ways, on a plain Python string and by typing it into RGA and FugueMax, and checks they agree. `friendsforever_flat` is two people writing together, 26,078 edits (23,720 characters typed, 2,358 deleted); both CRDTs end with exactly its final text.
 
 ## What it doesn't do yet
 

@@ -1,0 +1,4 @@
+26078 txns; string replay ends with endContent: True
+  rga: 26078 ops (23720 inserts, 2358 deletes), matched the string replay after every patch
+  fuguemax: 26078 ops (23720 inserts, 2358 deletes), matched the string replay after every patch
+OK
