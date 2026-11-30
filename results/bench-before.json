@@ -1,7 +1,7 @@
 {
   "environment": {
     "commit": "e4128cc",
-    "uncommitted_changes": false,
+    "uncommitted_changes": true,
     "python": "3.9.6",
     "websockets": "13.1",
     "os": "macOS-26.5.2-arm64-arm-64bit",
@@ -23,5 +23,6 @@
     16000,
     32000
   ],
-  "budget_seconds": 20.0
+  "budget_seconds": 20.0,
+  "note": "Made with bench.py as committed in 3a649bd (it was new and not yet committed when run, so 'uncommitted_changes' should have been true); the replicas' code was e4128cc. In bench-before.csv, ops_per_second is n/seconds: for doc_type_among_tombstones the real op count is 2n, and causal_sync_round_work did 100 sync rounds, not n ops. The Bluetooth daemon was using a full CPU core during the run."
 }

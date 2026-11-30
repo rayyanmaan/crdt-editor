@@ -8,10 +8,12 @@ to the browser's path if it's somewhere unusual.
 
 import json
 import os
+import queue
 import shutil
 import signal
 import socket
 import subprocess
+import threading
 import time
 
 import pytest
@@ -37,7 +39,7 @@ def node_is_new_enough():
     node = shutil.which("node")
     if not node:
         return False
-    version = subprocess.run([node, "--version"], capture_output=True, text=True).stdout
+    version = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=30).stdout
     return int(version.strip().lstrip("v").split(".")[0]) >= 22  # built-in WebSocket
 
 
@@ -53,18 +55,52 @@ def free_port():
         return s.getsockname()[1]
 
 
+# How long to wait for the browser to answer one request. Normal answers
+# take milliseconds; this only matters if Chrome gets stuck (once, a laptop
+# going to sleep mid-test left a run waiting all night), so a stuck browser
+# fails the test instead of hanging the whole suite.
+ANSWER_TIMEOUT = 30
+
+
 class Page:
     """The dashboard open in headless Chrome."""
 
     def __init__(self, url):
+        self.debug_port = free_port()
         self.proc = subprocess.Popen(
-            ["node", DRIVER, CHROME, str(free_port()), url],
+            ["node", DRIVER, CHROME, str(self.debug_port), url],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
         )
-        assert self._read() == {"ready": True}
+        # A thread reads the driver's answers, so waiting for one can time out.
+        self.answers = queue.Queue()
+        threading.Thread(target=self._pump, daemon=True).start()
+        try:
+            assert self._read() == {"ready": True}
+        except BaseException:
+            self.close()  # don't leave node and Chrome running
+            raise
+
+    def _pump(self):
+        try:
+            for line in self.proc.stdout:
+                self.answers.put(line)
+        finally:
+            self.answers.put(None)  # the driver exited (or its output broke)
 
     def _read(self):
-        return json.loads(self.proc.stdout.readline())
+        if getattr(self, "broken", False):
+            # A late answer to an earlier request could be mistaken for the
+            # answer to this one, so after one timeout the page is unusable.
+            raise RuntimeError("the browser stopped answering earlier in this test")
+        try:
+            line = self.answers.get(timeout=ANSWER_TIMEOUT)
+        except queue.Empty:
+            self.broken = True
+            raise RuntimeError(f"the browser didn't answer within {ANSWER_TIMEOUT} s") from None
+        if line is None:
+            self.broken = True
+            raise RuntimeError("the browser driver exited")
+        return json.loads(line)
 
     def eval(self, expr):
         self.proc.stdin.write(json.dumps({"eval": expr}) + "\n")
@@ -80,8 +116,22 @@ class Page:
         return self._read()["value"]
 
     def close(self):
-        self.proc.stdin.close()
-        self.proc.wait(timeout=10)
+        """Closing stdin makes the driver close Chrome and exit. If it's
+        stuck, kill it. Either way, then make sure its Chrome (found by its
+        own debugging port) is gone too, so nothing is left running."""
+        try:
+            self.proc.stdin.close()
+            self.proc.wait(timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            self.proc.kill()
+            self.proc.wait(timeout=10)
+        # The trailing space stops port 5236 matching 52361.
+        pattern = f"remote-debugging-port={self.debug_port} "
+        for sig in ("-TERM", "-KILL"):
+            if subprocess.run(["pgrep", "-f", pattern], capture_output=True, timeout=10).returncode != 0:
+                break  # no such process left
+            subprocess.run(["pkill", sig, "-f", pattern], timeout=10)
+            time.sleep(1)
 
     # ---- reading and clicking, the way a person would ----
 
@@ -380,3 +430,21 @@ def test_typing_backwards_in_the_page_mixes_rga_up_but_not_fuguemax(page, run_py
                and len(page.panels()["A"]["text"]) == 4, timeout=15)
     assert page.panels()["A"]["text"] in expected
     assert page.problems() == []
+
+
+def test_a_browser_that_stops_answering_fails_the_test_instead_of_hanging(monkeypatch):
+    """What went wrong once overnight: Chrome stopped answering and a test
+    waited forever. Now waiting for an answer times out."""
+    import test_dashboard_browser as here
+    monkeypatch.setattr(here, "ANSWER_TIMEOUT", 0.5)
+    silent = Page.__new__(Page)  # a "driver" that never says anything
+    silent.debug_port = free_port()
+    silent.proc = subprocess.Popen(["sleep", "30"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    silent.answers = queue.Queue()
+    threading.Thread(target=silent._pump, daemon=True).start()
+    start = time.monotonic()
+    with pytest.raises(RuntimeError, match="didn't answer"):
+        silent.eval("1")
+    assert time.monotonic() - start < 5
+    silent.proc.kill()
+    silent.proc.wait()

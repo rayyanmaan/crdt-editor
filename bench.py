@@ -19,6 +19,9 @@ The layers are measured separately (see MEASURING.md):
 
 Times are wall-clock seconds for the whole workload (one run each; this is
 for finding hot spots, not the headline numbers, which measure.py repeats).
+The rate is work done per second, in the unit shown: character ops for most
+workloads, sync rounds for causal_sync_round_work. The budget is checked
+after a size finishes, so one size can run past it.
 """
 
 import argparse
@@ -253,6 +256,13 @@ def catchup_after_losing_its_disk(algorithm, n):
         shutil.rmtree(data, ignore_errors=True)
 
 
+# How much work each workload does at size n, and in what unit, so the
+# rate column means what it says. Most do n character ops.
+WORK = {
+    "doc_type_among_tombstones": (lambda n: n + n * 9 // 10 + n // 10, "ops"),  # type, delete 90%, type 10%
+    "causal_sync_round_work": (lambda n: 100, "rounds"),  # 100 rounds over n stored ops
+}
+
 WORKLOADS = [
     doc_type_at_end, doc_type_at_random_places, doc_type_backwards, doc_type_among_tombstones,
     doc_many_inserts_at_one_spot, doc_apply_remote_ops,
@@ -274,7 +284,8 @@ def environment():
     import websockets
     return {
         "commit": run(["git", "rev-parse", "--short", "HEAD"]),
-        "uncommitted_changes": bool(run(["git", "status", "--porcelain", "--untracked-files=no"])),
+        # Untracked files count too: a new bench.py not yet committed is a change.
+        "uncommitted_changes": bool(run(["git", "status", "--porcelain"])),
         "python": platform.python_version(),
         "websockets": websockets.__version__,
         "os": platform.platform(),
@@ -312,22 +323,26 @@ def main():
             for n in sizes:
                 if too_slow:
                     rows.append({"workload": workload.__name__, "algorithm": algorithm, "n": n,
-                                 "seconds": "", "ops_per_second": "", "note": "too slow, skipped"})
+                                 "seconds": "", "work": "", "unit": "", "per_second": "",
+                                 "note": "too slow, skipped"})
                     continue
                 start = time.perf_counter()
                 inner = workload(algorithm, n)
                 seconds = inner if inner is not None else time.perf_counter() - start
+                count, unit = WORK.get(workload.__name__, (lambda n: n, "ops"))
+                work = count(n)
                 rows.append({"workload": workload.__name__, "algorithm": algorithm, "n": n,
-                             "seconds": round(seconds, 4), "ops_per_second": round(n / seconds) if seconds else "",
-                             "note": ""})
+                             "seconds": round(seconds, 4), "work": work, "unit": unit,
+                             "per_second": round(work / seconds) if seconds else "", "note": ""})
                 print(f"{workload.__name__:<34} {algorithm:<9} n={n:<6} {seconds:9.3f} s  "
-                      f"{n / seconds if seconds else 0:10.0f} ops/s", flush=True)
+                      f"{work / seconds if seconds else 0:10.0f} {unit}/s", flush=True)
                 too_slow = seconds > args.budget
 
     os.makedirs(os.path.join(ROOT, "results"), exist_ok=True)
     base = os.path.join(ROOT, "results", f"bench-{args.label}")
     with open(base + ".csv", "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["workload", "algorithm", "n", "seconds", "ops_per_second", "note"])
+        writer = csv.DictWriter(f, fieldnames=["workload", "algorithm", "n", "seconds", "work", "unit",
+                                               "per_second", "note"])
         writer.writeheader()
         writer.writerows(rows)
     with open(base + ".json", "w") as f:

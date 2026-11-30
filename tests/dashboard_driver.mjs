@@ -24,10 +24,30 @@ let nextId = 1;
 const pending = new Map();
 const problems = [];
 
+// Every request to Chrome gets an answer or an error within this time, so a
+// stuck browser can't leave the test waiting forever.
+const CDP_TIMEOUT_MS = 20000;
+
 function cdp(method, params = {}) {
   const id = nextId++;
   ws.send(JSON.stringify({ id, method, params }));
-  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`Chrome didn't answer ${method} within ${CDP_TIMEOUT_MS / 1000} s`));
+    }, CDP_TIMEOUT_MS);
+    pending.set(id, {
+      resolve: (v) => { clearTimeout(timer); resolve(v); },
+      reject: (e) => { clearTimeout(timer); reject(e); },
+    });
+  });
+}
+
+function failEverythingPending(why) {
+  for (const [id, p] of pending) {
+    pending.delete(id);
+    p.reject(new Error(why));
+  }
 }
 
 async function pageSocketUrl() {
@@ -46,7 +66,13 @@ const reply = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 
 try {
   ws = new WebSocket(await pageSocketUrl());
-  await new Promise((r) => (ws.onopen = r));
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = () => reject(new Error("couldn't connect to Chrome"));
+    setTimeout(() => reject(new Error("Chrome's debugging socket didn't open")), CDP_TIMEOUT_MS);
+  });
+  ws.onclose = () => failEverythingPending("Chrome closed the connection");
+  ws.onerror = () => failEverythingPending("the connection to Chrome failed");
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && pending.has(m.id)) {

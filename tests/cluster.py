@@ -65,14 +65,14 @@ class Cluster:
     def kill(self, rid):
         """SIGKILL, like `kill -9`: the process gets no chance to clean up."""
         self.procs[rid].kill()
-        self.procs[rid].wait()
+        self.procs[rid].wait(timeout=10)
 
     def stop_all(self):
         for proc in self.procs.values():
             if proc.poll() is None:
                 proc.kill()
         for proc in self.procs.values():
-            proc.wait()
+            proc.wait(timeout=10)
 
     def command(self, rid, msg):
         """Send one command to a replica and return its reply."""

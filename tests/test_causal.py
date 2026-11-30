@@ -124,7 +124,7 @@ def test_repair_comes_in_batches():
     for i in range(25):
         a.insert(i, "x")
     batches = 0
-    while True:
+    for _ in range(10):  # 3 rounds are needed; a bug that stops progress can't loop forever
         batch = a.missing_for(b.version_vector(), limit=10)
         if not batch:
             break
