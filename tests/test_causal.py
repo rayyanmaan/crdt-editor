@@ -378,3 +378,148 @@ def test_fugue_through_the_causal_layer_buffers_and_converges(algorithm):
     assert b.summary()["buffered"] == ["A#1:2"]
     assert b.receive(ops[0]) == 2
     assert b.text() == "hi" and b.doc.structural_state() == a.doc.structural_state()
+
+
+# ---- the kept-up-to-date vector and the bounded repair selection ---------------
+#
+# The old versions recounted the whole log every time. They're kept here as
+# the reference: slow, but obviously right. The fast versions must always
+# give exactly the same answers.
+
+def recounted_vector(c):
+    vector = {}
+    for origin, ops in c.log.items():
+        n = 0
+        while n + 1 in ops:
+            n += 1
+        vector[origin] = n
+    return vector
+
+
+def missing_by_sorting_everything(c, their_vector, limit):
+    queues = []
+    for origin in sorted(c.log):
+        have = their_vector.get(origin, 0)
+        seqs = sorted(s for s in c.log[origin] if s > have)
+        if seqs:
+            queues.append([c.log[origin][s] for s in seqs])
+    missing = []
+    depth = 0
+    while len(missing) < limit and any(depth < len(q) for q in queues):
+        for queue in queues:
+            if depth < len(queue):
+                missing.append(queue[depth])
+                if len(missing) >= limit:
+                    break
+        depth += 1
+    return missing
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_the_vector_and_repair_agree_with_recounting_the_log(seed):
+    rng = random.Random(seed)
+    authors = [CausalText(f"{name}#1") for name in "ABC"]
+    made = []
+    for _ in range(rng.randint(1, 60)):
+        a = rng.choice(authors)
+        if len(a.text()) and rng.random() < 0.3:
+            made.append(a.delete(rng.randrange(len(a.text()))))
+        else:
+            made.append(a.insert(rng.randint(0, len(a.text())), "x"))
+        for other in authors:  # the authors keep up, so their ops refer to each other
+            if other is not a:
+                other.receive(made[-1])
+    # A replica that gets a random part of it, in a random order, with
+    # repeats: gaps, ops past gaps, and ops stuck in the buffer.
+    d = CausalText("D#1")
+    for e in rng.sample(made, rng.randint(0, len(made))) + rng.choices(made, k=rng.randint(0, 5)):
+        d.receive(e)
+        assert d.version_vector() == recounted_vector(d)
+    # Repair asked for by peers at every stage of catching up, claiming
+    # less or more than we have, and origins we've never heard of.
+    for _ in range(20):
+        their = {o: rng.randint(0, 25) for o in [*d.log, "Z#9"] if rng.random() < 0.7}
+        limit = rng.randint(1, 30)
+        assert d.missing_for(their, limit) == missing_by_sorting_everything(d, their, limit)
+
+
+def test_a_gap_keeps_the_count_still_until_it_is_filled():
+    a, b = CausalText("A#1"), CausalText("B#1")
+    ops = [a.insert(i, "x") for i in range(5)]
+    for e in (ops[0], ops[1], ops[3], ops[4]):
+        b.receive(e)
+    assert b.version_vector() == {"A#1": 2}
+    assert b.ahead["A#1"] == {4, 5}
+    b.receive(ops[2])
+    assert b.version_vector() == {"A#1": 5} and b.ahead["A#1"] == set()
+
+
+def test_repair_sends_the_unbroken_run_first_then_what_lies_past_a_gap():
+    a, b = CausalText("A#1"), CausalText("B#1")
+    ops = [a.insert(i, "x") for i in range(6)]
+    for e in (ops[0], ops[1], ops[4], ops[5]):
+        b.receive(e)
+    # b can only offer what it has: 2, then 5 and 6 (3 and 4 aren't here).
+    assert [e["seq"] for e in b.missing_for({"A#1": 1}, 10)] == [2, 5, 6]
+    assert [e["seq"] for e in b.missing_for({"A#1": 5}, 10)] == [6]
+
+
+def test_choosing_a_repair_batch_does_not_walk_the_whole_log():
+    # A peer that's almost caught up on a long log: the batch is chosen
+    # from where it is, so the batch's size, not the log's, decides the
+    # work. Counted by how many log entries are looked up at all, so a
+    # version that built the whole list first would fail too.
+    class CountingLog(dict):
+        looked_up = 0
+
+        def __getitem__(self, seq):
+            CountingLog.looked_up += 1
+            return super().__getitem__(seq)
+
+        def __iter__(self):
+            raise AssertionError("walked the whole log")
+
+    a = CausalText("A#1")
+    for i in range(20000):
+        a.insert(i, "x")
+    a.log["A#1"] = CountingLog(a.log["A#1"])
+    batch = a.missing_for({"A#1": 19990}, 200)
+    assert [e["seq"] for e in batch] == list(range(19991, 20001))
+    assert CountingLog.looked_up == 10
+
+
+@pytest.mark.parametrize("algorithm", ["rga", "fuguemax"])
+@pytest.mark.parametrize("seed", range(20))
+def test_the_kept_length_always_matches_the_text(algorithm, seed):
+    # The document counts its visible characters as it goes instead of
+    # counting them when asked. Deleting the same character twice (two
+    # replicas both deleted it, or a repeated op) must count once.
+    rng = random.Random(seed)
+    a, b = CausalText("A#1", algorithm=algorithm), CausalText("B#1", algorithm=algorithm)
+    sent = []
+    for _ in range(80):
+        r = rng.choice([a, b])
+        if len(r.text()) and rng.random() < 0.4:
+            sent.append(r.delete(rng.randrange(len(r.text()))))
+        else:
+            sent.append(r.insert(rng.randint(0, len(r.text())), "x"))
+        if rng.random() < 0.5:  # sometimes they're in sync, sometimes not
+            for e in sent:
+                (b if e["origin"] == "A#1" else a).receive(e)
+        for r in (a, b):
+            assert len(r.doc) == len(r.text())
+    for e in sent * 2:
+        (b if e["origin"] == "A#1" else a).receive(e)
+    assert a.text() == b.text() and len(a.doc) == len(b.doc) == len(a.text())
+
+
+def test_the_vector_handed_out_is_a_copy():
+    # A "vv" message waits in an outbox before it's sent. If it held our own
+    # dict, it would quietly change as ops arrived, and a caller changing it
+    # would change what we think we have.
+    a = CausalText("A#1")
+    a.insert(0, "x")
+    vector = a.version_vector()
+    a.insert(1, "y")
+    vector["A#1"] = 99
+    assert a.version_vector() == {"A#1": 2}

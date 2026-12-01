@@ -395,6 +395,12 @@ function connectReplica(rid) {
     p.waiting = Math.max(0, p.waiting - 1);
     const msg = JSON.parse(e.data);
     if (msg.type === "error") return showError(`Replica ${rid}: ${msg.error}`);
+    if (msg.type === "edited") {
+      // An edit's reply is small (the ops it made, not the whole state), so
+      // ask for the new state now rather than waiting for the next poll.
+      if (p.waiting < MAX_WAITING && send(p.ws, {type: "get_state"})) p.waiting++;
+      return;
+    }
     p.state = msg;
     p.lastReply = Date.now();
     render(rid);

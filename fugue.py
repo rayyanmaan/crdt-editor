@@ -71,6 +71,9 @@ class Fugue:
         root = Node(ROOT, None, None, END, "")
         self.nodes = [root]  # the whole tree in order, tombstones included
         self.by_id = {ROOT: root}
+        # How many characters are visible, kept as nodes are added and
+        # deleted, so asking for the length doesn't walk the whole list.
+        self.length = 0
 
     # ---- reading ---------------------------------------------------------
 
@@ -81,7 +84,7 @@ class Fugue:
         return [n for n in self.nodes[1:] if not n.deleted]
 
     def __len__(self):
-        return len(self.visible())
+        return self.length
 
     # ---- local edits -----------------------------------------------------
 
@@ -135,7 +138,10 @@ class Fugue:
             target = decode_id(op["target"])
             if target not in self.by_id:
                 raise MissingDependency(f"delete of {target}, which isn't here yet")
-            self.by_id[target].deleted = True
+            node = self.by_id[target]
+            if not node.deleted:  # deleting it again (a duplicate) changes nothing
+                node.deleted = True
+                self.length -= 1
             return
 
         id = decode_id(op["id"])
@@ -177,6 +183,7 @@ class Fugue:
             i = self.nodes.index(prev) + 1
         self.nodes.insert(i, node)
         self.by_id[id] = node
+        self.length += 1
 
     def _sort_key(self, side):
         if side == "L" or not self.maximal:

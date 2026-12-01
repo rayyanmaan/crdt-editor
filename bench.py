@@ -3,6 +3,7 @@
 Usage:  python bench.py --label before          (writes results/bench-before.csv and .json)
         python bench.py --label quick --max-n 4000
         python bench.py --only doc_                (just the workloads whose names start with doc_)
+        python bench.py --only doc_,causal_        (several prefixes, comma-separated)
 
 Each workload runs at N = 1,000, 2,000, 4,000, ... (doubling up to --max-n).
 Once one size takes longer than --budget seconds, bigger sizes of that
@@ -164,12 +165,12 @@ class ReplicaInTempFolder:
 
 def command_type_one_char_at_a_time(algorithm, n):
     """n separate one-character commands at the end, as the dashboard sends
-    them: each one is saved with fsync and gets the full state as its reply."""
+    them: each one is saved with fsync and gets a short reply."""
     with ReplicaInTempFolder(algorithm) as t:
         r = t.module.Replica("A")
         for _ in range(n):
             reply = r.on_command({"type": "insert", "index": "end", "text": "x"})
-        assert reply["type"] == "state", reply
+        assert reply["type"] == "edited", reply
         r.storage.close()
 
 
@@ -180,7 +181,7 @@ def command_paste_in_one_go(algorithm, n):
         r = t.module.Replica("A")
         for start in range(0, n, MAX_INSERT_CHARS):
             k = min(MAX_INSERT_CHARS, n - start)
-            assert r.on_command({"type": "insert", "index": "end", "text": "x" * k})["type"] == "state"
+            assert r.on_command({"type": "insert", "index": "end", "text": "x" * k})["type"] == "edited"
         r.storage.close()
 
 
@@ -241,14 +242,16 @@ def catchup_after_losing_its_disk(algorithm, n):
         wait(lambda: all(cmd(BENCH_BASE_PORT + i, {"type": "get_state"}) for i in range(3)), 20)
         for start in range(0, n, MAX_INSERT_CHARS):
             k = min(MAX_INSERT_CHARS, n - start)
-            assert cmd(a, {"type": "insert", "index": "end", "text": "x" * k})["type"] == "state"
-        have = cmd(a, {"type": "get_state"})["text"]["have"]
-        wait(lambda: cmd(c, {"type": "get_state"})["text"]["have"] == have, 600)
+            assert cmd(a, {"type": "insert", "index": "end", "text": "x" * k})["type"] == "edited"
+        # Polled with the light status call, so the polling itself doesn't
+        # rebuild C's whole text 20 times a second while it catches up.
+        have = cmd(a, {"type": "get_status"})["have"]
+        wait(lambda: cmd(c, {"type": "get_status"})["have"] == have, 600)
         cmd(sup, {"type": "kill", "replica": "C"})
         shutil.rmtree(os.path.join(data, "C"))
         begin = time.perf_counter()
         cmd(sup, {"type": "start", "replica": "C"})
-        wait(lambda: cmd(c, {"type": "get_state"})["text"]["have"] == have, 600)
+        wait(lambda: cmd(c, {"type": "get_status"})["have"] == have, 600)
         return time.perf_counter() - begin
     finally:
         proc.send_signal(signal.SIGTERM)  # run.py stops its replicas too
@@ -302,7 +305,7 @@ def main():
     parser.add_argument("--label", default="run", help="name for the results files")
     parser.add_argument("--max-n", type=int, default=32000)
     parser.add_argument("--budget", type=float, default=20.0, help="seconds; bigger sizes skipped after this")
-    parser.add_argument("--only", default="", help="only workloads whose name starts with this")
+    parser.add_argument("--only", default="", help="only workloads whose name starts with this (or any of these, comma-separated)")
     args = parser.parse_args()
 
     sizes = []
@@ -316,7 +319,7 @@ def main():
           f"  Python {env['python']}  load {tuple(round(x, 1) for x in env['load_average_at_start'])}")
     rows = []
     for workload in WORKLOADS:
-        if not workload.__name__.startswith(args.only):
+        if not workload.__name__.startswith(tuple(args.only.split(","))):
             continue
         for algorithm in ALGORITHMS:
             too_slow = False

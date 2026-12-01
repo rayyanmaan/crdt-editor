@@ -56,7 +56,7 @@ def replica(rid, msg):
 
 def type_text(rid, index, text):
     reply = replica(rid, {"type": "insert", "index": index, "text": text})
-    assert reply["type"] == "state", reply
+    assert reply["type"] == "edited", reply
     return reply
 
 

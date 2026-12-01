@@ -31,7 +31,7 @@ class Edits:
         self.envelopes = []
 
     def record(self, reply):
-        assert reply["type"] == "state", reply
+        assert reply["type"] == "edited", reply
         self.envelopes += reply["ops"]
         return reply
 

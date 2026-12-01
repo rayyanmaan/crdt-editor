@@ -75,6 +75,9 @@ class RGA:
         root = Node(ROOT, None, "")
         self.nodes = [root]  # document order, tombstones included
         self.by_id = {ROOT: root}
+        # How many characters are visible, kept as nodes are added and
+        # deleted, so asking for the length doesn't walk the whole list.
+        self.length = 0
 
     # ---- reading ---------------------------------------------------------
 
@@ -85,7 +88,7 @@ class RGA:
         return [n for n in self.nodes[1:] if not n.deleted]
 
     def __len__(self):
-        return len(self.visible())
+        return self.length
 
     # ---- local edits (this replica's own typing) --------------------------
 
@@ -162,12 +165,16 @@ class RGA:
         node = Node(id, after, char)
         self.nodes.insert(i, node)
         self.by_id[id] = node
+        self.length += 1
 
     def _delete(self, target):
         # (validate_op already refuses a delete of the root.)
         if target not in self.by_id:
             raise MissingDependency(f"delete of {target}, which isn't here yet")
-        self.by_id[target].deleted = True  # a tombstone: it keeps its place
+        node = self.by_id[target]
+        if not node.deleted:  # deleting it again (a duplicate) changes nothing
+            node.deleted = True  # a tombstone: it keeps its place
+            self.length -= 1
 
     def guess(self, op):
         """With the causal buffer off (the experiment): apply now if we can,

@@ -22,7 +22,9 @@ needs. It is not full causal order across all replicas (that would need each
 op to carry a summary of everything its author had seen).
 
 Repair: replicas swap version vectors every second, and each sends back what
-the other is missing, in batches, taking ops from each origin in turn. A
+the other is missing, in batches, taking ops from each origin in turn
+(and a replica that gets a full batch asks for the next one at once,
+see replica.py). A
 lost op is sent again as long as some live replica still has it *and every
 earlier op from the same origin*, and the two replicas can eventually reach
 each other. Without a disk, a replica that crashed before anyone got its
@@ -66,6 +68,10 @@ class CausalText:
         self.doc = DOCUMENTS[algorithm](origin)
         self.seq = 0  # how many ops this origin has made
         self.log = {}  # origin -> {seq: envelope}, every op we've received or made
+        # The version vector, kept up to date as ops arrive instead of being
+        # recounted from the log every time someone asks (see _logged()).
+        self.received = {}  # origin -> n: ops 1..n are all in the log
+        self.ahead = {}  # origin -> seqs in the log past a gap (> received[origin])
         self.applied = {}  # origin -> highest seq applied with no gap before it
         self.buffer = {}  # (origin, seq) -> envelope, received but not applied yet
         # Origins we've stopped applying because one of their ops conflicted
@@ -88,7 +94,7 @@ class CausalText:
         # we don't have, so it never needs the buffer.
         self.seq += 1
         envelope = {"origin": self.origin, "seq": self.seq, "op": op}
-        self.log.setdefault(self.origin, {})[self.seq] = envelope
+        self._logged(envelope)
         self.applied[self.origin] = self.seq
         return envelope
 
@@ -106,7 +112,7 @@ class CausalText:
                 # misbehaving peer. Replicas would disagree about which is real.
                 raise ValueError(f"conflicting duplicate of op {origin}:{seq}")
             return 0
-        self.log.setdefault(origin, {})[seq] = envelope
+        self._logged(envelope)
 
         if not self.causal:
             self._apply_without_waiting(envelope)
@@ -153,21 +159,38 @@ class CausalText:
 
     # ---- repair -------------------------------------------------------------------
 
+    def _logged(self, envelope):
+        """Put an op in the log and move that origin's count forward.
+
+        The count only moves past ops that are actually here, so a gap stays
+        visible: with ops 1, 2 and 4, it's 2, and 4 waits in `ahead` until 3
+        arrives. Each op is counted once when the count passes it, so keeping
+        the vector up to date costs about one step per op, not a recount of
+        the whole log every second.
+        """
+        origin, seq = envelope["origin"], envelope["seq"]
+        ops = self.log.setdefault(origin, {})
+        ops[seq] = envelope
+        n = self.received.get(origin, 0)
+        ahead = self.ahead.setdefault(origin, set())
+        if seq > n + 1:
+            ahead.add(seq)
+            self.received[origin] = n
+            return
+        while n + 1 in ops:
+            n += 1
+            ahead.discard(n)
+        self.received[origin] = n
+
     def version_vector(self):
         """For each origin, how many of its ops we have with no gaps.
 
         Counts ops we've *received*, applied or still buffered: a buffered op
         is safe in the log, so there's no point asking for it again. What it's
         waiting for shows up as a gap in some other origin's count, and that's
-        what a peer will send.
+        what a peer will send. (It's a copy, so the caller can't change ours.)
         """
-        vector = {}
-        for origin, ops in self.log.items():
-            n = 0
-            while n + 1 in ops:
-                n += 1
-            vector[origin] = n
-        return vector
+        return dict(self.received)
 
     def missing_for(self, their_vector, limit):
         """Ops we have that a peer with `their_vector` doesn't, at most `limit`.
@@ -175,23 +198,36 @@ class CausalText:
         Includes ops from every origin, not just ours. Takes one op from each
         origin in turn (each origin's in seq order), so one origin with a big
         backlog, or a gap nobody can fill, can't starve the others.
+
+        Stops as soon as it has `limit` ops. For each origin it walks forward
+        from what the peer has: first our gap-free run (seq numbers we know
+        are all here, so no searching), then the ops we hold past a gap,
+        which are sorted first. Those are usually few, so the work is about
+        `limit` steps plus the number of origins, however long the log is.
+        (Not if we hold thousands of ops past a gap: they're all sorted.)
         """
-        queues = []
-        for origin in sorted(self.log):
-            have = their_vector.get(origin, 0)
-            seqs = sorted(s for s in self.log[origin] if s > have)
-            if seqs:
-                queues.append([self.log[origin][s] for s in seqs])
+        queues = [self._missing_from(origin, their_vector.get(origin, 0)) for origin in sorted(self.log)]
         missing = []
-        depth = 0
-        while len(missing) < limit and any(depth < len(q) for q in queues):
+        while queues and len(missing) < limit:
+            still_going = []
             for queue in queues:
-                if depth < len(queue):
-                    missing.append(queue[depth])
-                    if len(missing) >= limit:
-                        break
-            depth += 1
+                envelope = next(queue, None)
+                if envelope is None:
+                    continue  # this origin has nothing more to send
+                missing.append(envelope)
+                still_going.append(queue)
+                if len(missing) >= limit:
+                    break
+            queues = still_going
         return missing
+
+    def _missing_from(self, origin, have):
+        """One origin's ops past `have`, in seq order, one at a time."""
+        ops = self.log[origin]
+        for seq in range(have + 1, self.received[origin] + 1):
+            yield ops[seq]
+        for seq in sorted(s for s in self.ahead[origin] if s > have):
+            yield ops[seq]
 
     # ---- for the dashboard and tests ---------------------------------------------
 

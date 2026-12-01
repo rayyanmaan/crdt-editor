@@ -191,8 +191,8 @@ def test_a_partition_loses_one_sides_accepted_edit(lww):
     a.on_command({"type": "insert", "index": 0, "text": "shared"})
     b.on_peer_message(text_from(a))
     # Cut off from each other, both edit; both are told it worked.
-    assert a.on_command({"type": "insert", "index": "end", "text": " by A"})["type"] == "state"
-    assert b.on_command({"type": "insert", "index": "end", "text": " by B"})["type"] == "state"
+    assert a.on_command({"type": "insert", "index": "end", "text": " by A"})["type"] == "edited"
+    assert b.on_command({"type": "insert", "index": "end", "text": " by B"})["type"] == "edited"
     a.on_peer_message(text_from(b))
     b.on_peer_message(text_from(a))
     assert a.lww.text == b.lww.text == "shared by B"  # same stamp counter, "B#..." > "A#..."
@@ -244,7 +244,7 @@ def test_a_partition_visibly_loses_an_edit_on_real_replicas(net):  # noqa: F811
     partition("A", "BC")
     a = net.type("A", 4, "black ")  # both accepted
     b = net.type("B", 4, "fat ")
-    assert a["type"] == b["type"] == "state"
+    assert a["type"] == b["type"] == "edited"
     heal()
     # Everyone agrees, and only B's edit survives (same counter, "B#..." > "A#...").
     wait_until(lambda: all(text_of(net, r) == "The fat cat sat." for r in "ABC"))

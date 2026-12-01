@@ -36,8 +36,11 @@ A restarted replica loads all of it back, then catches up on the rest from
 its peers as before.
 
 The dashboard and the tests also connect to the server, to send commands
-("increment", "add", "remove", "insert", "delete", "get_state") and read the
-replies.
+("increment", "add", "remove", "insert", "delete", "get_state", "get_status")
+and read the replies. A text edit's reply is small: the ops it made and the
+new length, not the whole state, because rebuilding the text, vectors and
+buffer list for every typed character made typing slow on a long document.
+"get_status" is a light read for polling; "get_state" is the full picture.
 """
 
 import asyncio
@@ -288,12 +291,21 @@ class Replica:
                 return
             # Saved before they count, so a peer that later asks what we have
             # is never told about ops we'd lose in a crash.
-            self.durably(self.storage.append_ops, self.new_envelopes(ops))
+            new = self.new_envelopes(ops)
+            self.durably(self.storage.append_ops, new)
             for envelope in ops:
                 try:
                     self.text.receive(envelope)
                 except ValueError as e:
                     self.log.warning("bad op from %s: %s", sender, e)
+            # A full batch probably means the peer has more for us. Ask again
+            # now, with our updated vector, instead of waiting for the next
+            # sync round: otherwise a big backlog arrives at one batch a
+            # second. Only if the batch taught us something, so two replicas
+            # can't keep swapping ops we both already have. If this ask is
+            # lost, the regular vector next second asks again anyway.
+            if len(ops) == REPAIR_BATCH and new:
+                self.send(sender, {"type": "vv", "vv": self.text.version_vector()})
 
     def new_envelopes(self, ops):
         """The valid ops in a batch that we don't have yet, each once.
@@ -356,6 +368,8 @@ class Replica:
             return self.on_insert(msg)
         if kind == "delete":
             return self.on_delete(msg)
+        if kind == "get_status":
+            return self.status()
 
         return self.state(full=msg.get("full") is True)
 
@@ -368,14 +382,15 @@ class Replica:
         index, text = msg.get("index"), msg.get("text")
         if not isinstance(text, str) or not 1 <= len(text) <= MAX_INSERT_CHARS:
             return {"type": "error", "error": f"text must be 1 to {MAX_INSERT_CHARS} characters"}
-        current = self.current_text()
+        length = self.text_length()
         if index == "end":
-            index = len(current)
-        if not is_index(index) or index > len(current):
+            index = length
+        if not is_index(index) or index > length:
             return {"type": "error", "error": "index out of range"}
         if any(0xD800 <= ord(ch) <= 0xDFFF for ch in text):
             return {"type": "error", "error": "text contains a lone surrogate"}
         if self.lww_mode:
+            current = self.lww.text
             return self.write_lww(current[:index] + text + current[index:])
         if not self.text.doc.room_for(len(text)):
             # Otherwise the first characters would go in and a later one
@@ -387,7 +402,7 @@ class Replica:
         # before this line: there's no await in between.
         self.durably(self.storage.append_ops, envelopes)
         self.broadcast_ops(envelopes)
-        return {**self.state(), "ops": envelopes}
+        return self.edited(ops=envelopes)
 
     def on_delete(self, msg):
         """Delete `count` characters starting at position `index`.
@@ -398,22 +413,32 @@ class Replica:
         index, count = msg.get("index"), msg.get("count", 1)
         if not is_index(count) or not 1 <= count <= MAX_INSERT_CHARS:
             return {"type": "error", "error": f"count must be 1 to {MAX_INSERT_CHARS}"}
-        current = self.current_text()
+        length = self.text_length()
         if index == "last":
-            index = len(current) - count
+            index = length - count
         if not is_index(index):
             return {"type": "error", "error": "index must be a whole number"}
-        if index + count > len(current):
+        if index + count > length:
             return {"type": "error", "error": "range out of the text"}
         if self.lww_mode:
+            current = self.lww.text
             return self.write_lww(current[:index] + current[index + count:])
         envelopes = [self.text.delete(index) for _ in range(count)]
         self.durably(self.storage.append_ops, envelopes)
         self.broadcast_ops(envelopes)
-        return {**self.state(), "ops": envelopes}
+        return self.edited(ops=envelopes)
 
     def current_text(self):
         return self.lww.text if self.lww_mode else self.text.text()
+
+    def text_length(self):
+        """How many visible characters, without building the text."""
+        return len(self.lww.text) if self.lww_mode else len(self.text.doc)
+
+    def edited(self, **extra):
+        """The reply to a text edit that worked: what it made, and the new
+        length. Anyone who wants the full state asks for it (get_state)."""
+        return {"type": "edited", "id": self.id, "length": self.text_length(), **extra}
 
     def write_lww(self, text):
         """Last-writer-wins: one command replaces the whole text with a new
@@ -426,7 +451,7 @@ class Replica:
             return {"type": "error", "error": "text is too big to send"}
         self.save_snapshot(self.counter, self.set, new)  # on disk before it counts
         self.lww = new
-        return {**self.state(), "stamp": list(new.stamp)}
+        return self.edited(stamp=list(new.stamp))
 
     def broadcast_ops(self, envelopes):
         """Send new ops to every peer once. If a message is lost, the peer's
@@ -448,6 +473,33 @@ class Replica:
 
     def too_big_to_sync(self, counter, set_):
         return len(encode(self.sync_message(counter, set_))) > MAX_MESSAGE_BYTES
+
+    def status(self):
+        """A light read for polling (e.g. "has everyone converged yet?").
+
+        Only numbers and per-origin vectors: nothing here grows with the
+        length of the document, so it can be asked for often. The full text
+        and structure come from get_state.
+        """
+        status = {
+            "type": "status",
+            "id": self.id,
+            "incarnation": self.incarnation,
+            "text_algorithm": TEXT_ALGORITHM,
+            "counter": self.counter.value(),
+            "length": self.text_length(),
+        }
+        if self.lww_mode:
+            status["stamp"] = list(self.lww.stamp)
+        else:
+            status.update({
+                "have": self.text.version_vector(),
+                "applied": dict(self.text.applied),
+                "buffered": len(self.text.buffer),
+                "rejected": len(self.text.rejected),
+                "logged": sum(len(ops) for ops in self.text.log.values()),
+            })
+        return status
 
     def state(self, full=False):
         """Everything the dashboard and tests need to see about this replica.
@@ -557,12 +609,11 @@ class Replica:
         vector (or, for last-writer-wins, the whole text), to each peer
         (all of them by default)."""
         sync = self.sync_message(self.counter, self.set)
+        # One text message for every peer: they all get the same vector.
+        text = self.lww_message(self.lww) if self.lww_mode else {"type": "vv", "vv": self.text.version_vector()}
         for peer in self.peers if peers is None else peers:
             self.send(peer, sync)
-            if self.lww_mode:
-                self.send(peer, self.lww_message(self.lww))
-            else:
-                self.send(peer, {"type": "vv", "vv": self.text.version_vector()})
+            self.send(peer, text)
 
     # ---- main ------------------------------------------------------------
 

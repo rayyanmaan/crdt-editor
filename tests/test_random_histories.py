@@ -115,7 +115,7 @@ class Histories(RuleBasedStateMachine):
     # ---- edits ---------------------------------------------------------------------
 
     def accept(self, reply):
-        assert reply["type"] == "state", reply
+        assert reply["type"] in ("state", "edited"), reply  # edited: a text edit
         self.accepted_ops += reply.get("ops", [])
         return reply
 

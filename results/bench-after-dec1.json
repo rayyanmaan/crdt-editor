@@ -1,0 +1,28 @@
+{
+  "environment": {
+    "commit": "c20e92f",
+    "uncommitted_changes": true,
+    "python": "3.9.6",
+    "websockets": "13.1",
+    "os": "macOS-26.5.2-arm64-arm-64bit",
+    "cpu": "Apple M5",
+    "memory_bytes": "17179869184",
+    "load_average_at_start": [
+      2.93994140625,
+      6.037109375,
+      5.67822265625
+    ],
+    "fsync": "on",
+    "when": "2026-11-17 02:06:35"
+  },
+  "sizes": [
+    1000,
+    2000,
+    4000,
+    8000,
+    16000,
+    32000
+  ],
+  "budget_seconds": 20.0,
+  "note": "Run on c20e92f plus the uncommitted changes that became the next commit (small edit replies, kept-up-to-date version vector, bounded repair and immediate re-ask). Only the workloads that change touched: --only command_,causal_sync,catchup_. BTLEServer was at ~100% CPU, as in the before run."
+}
