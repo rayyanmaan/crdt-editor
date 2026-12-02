@@ -45,6 +45,11 @@ Ops are plain dicts so they can be sent as JSON later:
 """
 
 
+from itertools import islice
+
+from blocks import BLOCK_SIZE, BlockList
+
+
 class MissingDependency(Exception):
     """An op refers to a character this replica doesn't have yet.
 
@@ -54,26 +59,30 @@ class MissingDependency(Exception):
 
 
 class Node:
-    __slots__ = ("id", "after", "char", "deleted")
+    __slots__ = ("id", "after", "char", "deleted", "block")
 
     def __init__(self, id, after, char):
         self.id = id
         self.after = after  # kept so a conflicting duplicate can be spotted
         self.char = char
         self.deleted = False
+        self.block = None  # which block of the document it's in (blocks.py)
 
 
 ROOT = (0, "")  # the invisible start of the document; real IDs have lamport >= 1
 
 
 class RGA:
-    def __init__(self, replica):
+    def __init__(self, replica, block_size=BLOCK_SIZE):
         self.replica = replica  # "<replica>#<incarnation>", unique per run
         # Lamport clock: at least every lamport of an insert applied here, so
         # our next insert (clock + 1) gets a bigger number than all of them.
         self.clock = 0
         root = Node(ROOT, None, "")
-        self.nodes = [root]  # document order, tombstones included
+        root.deleted = True  # never shown, so never counted as visible
+        # Document order, tombstones included, stored in blocks so that a
+        # position can be found without walking everything (blocks.py).
+        self.nodes = BlockList(root, block_size)
         self.by_id = {ROOT: root}
         # How many characters are visible, kept as nodes are added and
         # deleted, so asking for the length doesn't walk the whole list.
@@ -82,10 +91,14 @@ class RGA:
     # ---- reading ---------------------------------------------------------
 
     def text(self):
-        return "".join(n.char for n in self.nodes[1:] if not n.deleted)
+        return "".join(n.char for n in self.nodes if not n.deleted)
 
     def visible(self):
-        return [n for n in self.nodes[1:] if not n.deleted]
+        return [n for n in self.nodes if not n.deleted]
+
+    def all_nodes(self):
+        """Every node in order, tombstones included, without the root."""
+        return islice(self.nodes, 1, None)
 
     def __len__(self):
         return self.length
@@ -97,10 +110,9 @@ class RGA:
 
         Returns the op, to be sent to the other replicas.
         """
-        visible = self.visible()
-        if not 0 <= index <= len(visible):
+        if not 0 <= index <= self.length:
             raise IndexError(f"insert position {index} out of range")
-        after = visible[index - 1].id if index > 0 else ROOT
+        after = self.nodes.visible_at(index - 1).id if index > 0 else ROOT
         op = {"kind": "insert", "id": [self.clock + 1, self.replica], "after": encode_id(after), "char": char}
         validate_op(op)  # before touching the clock, so a rejected insert changes nothing
         self.clock += 1
@@ -109,10 +121,9 @@ class RGA:
 
     def delete_local(self, index):
         """Delete the character at visible position `index`. Returns the op."""
-        visible = self.visible()
-        if not 0 <= index < len(visible):
+        if not 0 <= index < self.length:
             raise IndexError(f"delete position {index} out of range")
-        op = {"kind": "delete", "target": encode_id(visible[index].id)}
+        op = {"kind": "delete", "target": encode_id(self.nodes.visible_at(index).id)}
         self.apply(op)
         return op
 
@@ -158,12 +169,14 @@ class RGA:
         # this same spot that win the tie-break, plus everything typed after
         # them (which has even bigger IDs). The module docstring explains why
         # this gives the same order whatever order the ops arrive in.
-        i = self.nodes.index(self.by_id[after]) + 1
-        while i < len(self.nodes) and self.nodes[i].id > id:
-            i += 1
+        prev = self.by_id[after]
+        for following in self.nodes.following(prev):
+            if following.id < id:
+                break
+            prev = following
 
         node = Node(id, after, char)
-        self.nodes.insert(i, node)
+        self.nodes.insert_after(prev, node)
         self.by_id[id] = node
         self.length += 1
 
@@ -174,6 +187,7 @@ class RGA:
         node = self.by_id[target]
         if not node.deleted:  # deleting it again (a duplicate) changes nothing
             node.deleted = True  # a tombstone: it keeps its place
+            self.nodes.deleted(node)
             self.length -= 1
 
     def guess(self, op):
@@ -201,19 +215,19 @@ class RGA:
         return self.clock + count <= MAX_LAMPORT
 
     def tombstones(self):
-        return sum(1 for n in self.nodes[1:] if n.deleted)
+        return len(self.nodes) - 1 - self.length  # every node but the root that isn't visible
 
     # ---- for tests and the dashboard -----------------------------------------
 
     def state(self):
         """Every node in order, tombstones included. Equal on two replicas
         means they hold exactly the same document, not just the same text."""
-        return [(list(n.id), n.char, n.deleted) for n in self.nodes[1:]]
+        return [(list(n.id), n.char, n.deleted) for n in self.all_nodes()]
 
     def structural_state(self):
         """state() plus what each character was typed after: everything
         that has to match between replicas."""
-        return [(list(n.id), encode_id(n.after), n.char, n.deleted) for n in self.nodes[1:]]
+        return [(list(n.id), encode_id(n.after), n.char, n.deleted) for n in self.all_nodes()]
 
 
 # ---- IDs on the wire --------------------------------------------------------

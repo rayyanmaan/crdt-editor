@@ -96,6 +96,14 @@ class CausalText:
         envelope = {"origin": self.origin, "seq": self.seq, "op": op}
         self._logged(envelope)
         self.applied[self.origin] = self.seq
+        if self.buffer:
+            # A new character of ours could be what a buffered op is waiting
+            # for. Honest peers can't refer to it before we've sent it, so
+            # this is a safety net, and it costs nothing when nothing waits.
+            try:
+                self._drain()
+            except ValueError:
+                pass  # a conflicting op: already recorded in self.rejected; our edit stands
         return envelope
 
     # ---- ops from other replicas ------------------------------------------------
@@ -123,19 +131,30 @@ class CausalText:
             self.waited += 1  # it couldn't go in straight away
         return applied
 
-    def _ready(self, envelope):
-        origin, seq = envelope["origin"], envelope["seq"]
-        return seq == self.applied.get(origin, 0) + 1 and self.doc.can_apply(envelope["op"])
-
     def _drain(self):
-        """Apply every buffered op that has become ready, until none is."""
+        """Apply every buffered op that has become ready, until none is.
+
+        Only one op per origin can ever be ready: the one right after the
+        last applied from that origin (seq = applied + 1). Every later one
+        waits for it. So instead of re-checking the whole buffer each time,
+        this looks up just that one op per origin, and applies it if what
+        it refers to is here. Applying one can make another origin's next
+        op ready (it was waiting for that character), so it goes round
+        again until a full round applies nothing. Each round costs one
+        lookup per origin ever seen (a handful, plus one per restart) on
+        top of the ops it applies, instead of a pass over the whole buffer.
+        """
         count = 0
         progress = True
         while progress:
             progress = False
-            for key in sorted(self.buffer):
-                envelope = self.buffer[key]
-                if self._ready(envelope):
+            for origin in sorted(self.log):
+                # Apply this origin's ops for as long as they're ready.
+                while True:
+                    key = (origin, self.applied.get(origin, 0) + 1)
+                    envelope = self.buffer.get(key)
+                    if envelope is None or not self.doc.can_apply(envelope["op"]):
+                        break
                     del self.buffer[key]
                     try:
                         self.doc.apply(envelope["op"])
@@ -144,9 +163,9 @@ class CausalText:
                         # character id, different content). This origin
                         # stops here, and its later ops stay buffered: they
                         # can't be trusted either. Recorded so it's visible.
-                        self.rejected[envelope["origin"]] = str(e)
+                        self.rejected[origin] = str(e)
                         raise
-                    self.applied[envelope["origin"]] = envelope["seq"]
+                    self.applied[origin] = envelope["seq"]
                     count += 1
                     progress = True
         return count

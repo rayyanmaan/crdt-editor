@@ -43,6 +43,9 @@ Ops:
     {"kind": "delete", "target": [5, "B#1"]}
 """
 
+from itertools import islice
+
+from blocks import BLOCK_SIZE, BlockList
 from rga import MAX_LAMPORT, MissingDependency, decode_id, encode_id, is_id
 
 ROOT = (0, "")  # the start of the document: the root of the tree
@@ -50,7 +53,7 @@ END = None  # "nothing after it": a right origin at the end of the document
 
 
 class Node:
-    __slots__ = ("id", "parent", "side", "right_origin", "char", "deleted", "left", "right")
+    __slots__ = ("id", "parent", "side", "right_origin", "char", "deleted", "left", "right", "block")
 
     def __init__(self, id, parent, side, right_origin, char):
         self.id = id
@@ -61,15 +64,19 @@ class Node:
         self.deleted = False
         self.left = []  # left children, in order
         self.right = []  # right children, in order
+        self.block = None  # which block of the document it's in (blocks.py)
 
 
 class Fugue:
-    def __init__(self, replica, maximal=True):
+    def __init__(self, replica, maximal=True, block_size=BLOCK_SIZE):
         self.replica = replica  # "<replica>#<incarnation>", unique per run
         self.maximal = maximal  # True: FugueMax. False: plain Fugue.
         self.clock = 0  # Lamport clock, as in RGA
         root = Node(ROOT, None, None, END, "")
-        self.nodes = [root]  # the whole tree in order, tombstones included
+        root.deleted = True  # never shown, so never counted as visible
+        # The whole tree in order, tombstones included, stored in blocks so
+        # that a position can be found without walking everything (blocks.py).
+        self.nodes = BlockList(root, block_size)
         self.by_id = {ROOT: root}
         # How many characters are visible, kept as nodes are added and
         # deleted, so asking for the length doesn't walk the whole list.
@@ -78,10 +85,14 @@ class Fugue:
     # ---- reading ---------------------------------------------------------
 
     def text(self):
-        return "".join(n.char for n in self.nodes[1:] if not n.deleted)
+        return "".join(n.char for n in self.nodes if not n.deleted)
 
     def visible(self):
-        return [n for n in self.nodes[1:] if not n.deleted]
+        return [n for n in self.nodes if not n.deleted]
+
+    def all_nodes(self):
+        """Every node in order, tombstones included, without the root."""
+        return islice(self.nodes, 1, None)
 
     def __len__(self):
         return self.length
@@ -90,12 +101,10 @@ class Fugue:
 
     def insert_local(self, index, char):
         """Insert `char` so it ends up at visible position `index`. Returns the op."""
-        visible = self.visible()
-        if not 0 <= index <= len(visible):
+        if not 0 <= index <= self.length:
             raise IndexError(f"insert position {index} out of range")
-        a = visible[index - 1] if index > 0 else self.by_id[ROOT]
-        after_a = self.nodes.index(a) + 1
-        b = self.nodes[after_a] if after_a < len(self.nodes) else None
+        a = self.nodes.visible_at(index - 1) if index > 0 else self.by_id[ROOT]
+        b = self.nodes.next_after(a)
         if not a.right:
             parent, side = a, "R"
         else:
@@ -111,10 +120,9 @@ class Fugue:
         return op
 
     def delete_local(self, index):
-        visible = self.visible()
-        if not 0 <= index < len(visible):
+        if not 0 <= index < self.length:
             raise IndexError(f"delete position {index} out of range")
-        op = {"kind": "delete", "target": encode_id(visible[index].id)}
+        op = {"kind": "delete", "target": encode_id(self.nodes.visible_at(index).id)}
         self.apply(op)
         return op
 
@@ -141,6 +149,7 @@ class Fugue:
             node = self.by_id[target]
             if not node.deleted:  # deleting it again (a duplicate) changes nothing
                 node.deleted = True
+                self.nodes.deleted(node)
                 self.length -= 1
             return
 
@@ -161,27 +170,35 @@ class Fugue:
             # A right child is typed when its parent has no right children,
             # so what was just after it then comes after the parent. Any
             # other right origin can't come from real typing.
-            if self.nodes.index(self.by_id[right_origin]) < self.nodes.index(self.by_id[parent]):
+            if self.nodes.where(self.by_id[right_origin]) < self.nodes.where(self.by_id[parent]):
                 raise ValueError(f"insert {id}: its right origin is before its parent")
 
         self.clock = max(self.clock, id[0])
         node = Node(id, parent, op["side"], right_origin, op["char"])
         p = self.by_id[parent]
         siblings = p.left if node.side == "L" else p.right
-        siblings.append(node)
-        if len(siblings) > 1:  # usually it's the only one: nothing to sort
-            siblings.sort(key=self._sort_key(node.side))
-        k = siblings.index(node)
+        # The siblings are already in order, so find where the new one goes
+        # with a binary search instead of sorting them all again. (Usually
+        # there are none: then it's simply the first.)
+        key = self._sort_key(node.side)
+        mine = key(node)
+        k, hi = 0, len(siblings)
+        while k < hi:
+            mid = (k + hi) // 2
+            if key(siblings[mid]) < mine:
+                k = mid + 1
+            else:
+                hi = mid
+        siblings.insert(k, node)
         # The new node is a leaf, so it goes into the list as one item:
         if node.side == "L":
             # just before the next left sibling's subtree, or just before p
             nxt = leftmost(siblings[k + 1]) if k + 1 < len(siblings) else p
-            i = self.nodes.index(nxt)
+            self.nodes.insert_before(nxt, node)
         else:
             # just after the previous right sibling's subtree, or just after p
             prev = rightmost(siblings[k - 1]) if k > 0 else p
-            i = self.nodes.index(prev) + 1
-        self.nodes.insert(i, node)
+            self.nodes.insert_after(prev, node)
         self.by_id[id] = node
         self.length += 1
 
@@ -191,12 +208,13 @@ class Fugue:
         # FugueMax right siblings: latest right origin first, then by ID.
         # A right origin's position can change as text is added elsewhere,
         # but never relative to another node, so comparing positions now
-        # gives the same order as comparing them at any other time.
-        position = {n.id: i for i, n in enumerate(self.nodes)}
-
+        # gives the same order as comparing them at any other time. That's
+        # also why siblings sorted once stay sorted.
         def key(n):
-            at = len(self.nodes) if n.right_origin is END else position[n.right_origin]
-            return (-at, n.id)
+            if n.right_origin is END:
+                return ((0,), n.id)  # the end is after everything, so first
+            block, i = self.nodes.where(self.by_id[n.right_origin])
+            return ((1, -block, -i), n.id)  # later in the document: earlier here
 
         return key
 
@@ -217,13 +235,13 @@ class Fugue:
         return self.clock + count <= MAX_LAMPORT
 
     def tombstones(self):
-        return sum(1 for n in self.nodes[1:] if n.deleted)
+        return len(self.nodes) - 1 - self.length  # every node but the root that isn't visible
 
     # ---- for tests and the dashboard ---------------------------------------
 
     def state(self):
         """Every node in order, tombstones included (same shape as RGA's)."""
-        return [(list(n.id), n.char, n.deleted) for n in self.nodes[1:]]
+        return [(list(n.id), n.char, n.deleted) for n in self.all_nodes()]
 
     def structural_state(self):
         """Everything that has to match between replicas: order, tree
@@ -231,7 +249,7 @@ class Fugue:
         return [
             (list(n.id), encode_id(n.parent), n.side,
              None if n.right_origin is END else encode_id(n.right_origin), n.char, n.deleted)
-            for n in self.nodes[1:]
+            for n in self.all_nodes()
         ]
 
 

@@ -1,0 +1,28 @@
+{
+  "environment": {
+    "commit": "95746d0",
+    "uncommitted_changes": true,
+    "python": "3.9.6",
+    "websockets": "13.1",
+    "os": "macOS-26.5.2-arm64-arm-64bit",
+    "cpu": "Apple M5",
+    "memory_bytes": "17179869184",
+    "load_average_at_start": [
+      1.75390625,
+      2.8349609375,
+      3.01953125
+    ],
+    "fsync": "on",
+    "when": "2026-11-17 11:19:44"
+  },
+  "sizes": [
+    1000,
+    2000,
+    4000,
+    8000,
+    16000,
+    32000
+  ],
+  "budget_seconds": 20.0,
+  "note": "Run on 95746d0 plus the uncommitted changes that became the next commit (block list for positions, FugueMax sibling binary search, buffer checks only each origin's next op). All workloads. BTLEServer was at ~100% CPU, as in the before run."
+}

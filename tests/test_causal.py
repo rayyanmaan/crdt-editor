@@ -523,3 +523,121 @@ def test_the_vector_handed_out_is_a_copy():
     a.insert(1, "y")
     vector["A#1"] = 99
     assert a.version_vector() == {"A#1": 2}
+
+
+# ---- the buffer: only each origin's next op is checked ---------------------------
+
+class OldBuffer(CausalText):
+    """The causal layer with the buffer as it was before Dec 2: every
+    buffered op re-checked, in sorted order, until nothing more applies."""
+
+    def _drain(self):
+        count = 0
+        progress = True
+        while progress:
+            progress = False
+            for key in sorted(self.buffer):
+                envelope = self.buffer[key]
+                origin, seq = key
+                if seq == self.applied.get(origin, 0) + 1 and self.doc.can_apply(envelope["op"]):
+                    del self.buffer[key]
+                    try:
+                        self.doc.apply(envelope["op"])
+                    except ValueError as e:
+                        self.rejected[origin] = str(e)
+                        raise
+                    self.applied[origin] = seq
+                    count += 1
+                    progress = True
+        return count
+
+
+@pytest.mark.parametrize("algorithm", ["rga", "fuguemax"])
+@pytest.mark.parametrize("seed", range(25))
+def test_the_buffer_applies_exactly_what_the_old_one_did(algorithm, seed):
+    rng = random.Random(seed)
+    authors = [CausalText(f"{name}#1", algorithm=algorithm) for name in "ABC"]
+    made = []
+    for _ in range(rng.randint(5, 60)):
+        a = rng.choice(authors)
+        if len(a.text()) and rng.random() < 0.3:
+            made.append(a.delete(rng.randrange(len(a.text()))))
+        else:
+            made.append(a.insert(rng.randint(0, len(a.text())), "x"))
+        for other in authors:
+            if other is not a and rng.random() < 0.7:  # authors partly in sync
+                other.receive(made[-1])
+    order = made[::-1] if seed % 3 == 0 else rng.sample(made, len(made))  # sometimes fully reversed
+    new, old = CausalText("D#1", algorithm=algorithm), OldBuffer("D#1", algorithm=algorithm)
+    for e in order + rng.choices(made, k=5):
+        assert new.receive(e) == old.receive(e)  # same number applied each time
+        assert new.applied == old.applied and set(new.buffer) == set(old.buffer)
+        assert new.doc.structural_state() == old.doc.structural_state()
+        assert new.waited == old.waited
+    assert new.buffer == {} and sum(new.applied.values()) == len(made)  # everything went in
+
+
+def test_our_own_new_character_wakes_an_op_waiting_for_it():
+    # Not something honest peers do (they can't know our next character
+    # before we send it), but if an op is waiting for it, typing it must
+    # apply that op straight away, not leave it until something else arrives.
+    a, b = CausalText("A#1"), CausalText("B#1")
+    early = {"origin": "B#1", "seq": 1, "op": {"kind": "delete", "target": [1, "A#1"]}}
+    a.receive(early)
+    assert a.summary()["buffered"] == ["B#1:1"]
+    a.insert(0, "x")
+    assert a.summary()["buffered"] == [] and a.text() == ""
+
+
+def test_a_conflict_found_while_typing_is_recorded_and_the_typing_stands():
+    a = CausalText("A#1")
+    # B (misbehaving) sends two different characters with one id, both
+    # waiting for our first character. Typing it wakes them: the first goes
+    # in, the second conflicts and stops B, and our own edit still counts.
+    a.receive({"origin": "B#1", "seq": 1, "op": {"kind": "insert", "id": [2, "B#1"], "after": [1, "A#1"], "char": "q"}})
+    a.receive({"origin": "B#1", "seq": 2, "op": {"kind": "insert", "id": [2, "B#1"], "after": [1, "A#1"], "char": "z"}})
+    envelope = a.insert(0, "x")
+    assert envelope["seq"] == 1 and a.applied["A#1"] == 1
+    assert a.text() == "xq" and list(a.rejected) == ["B#1"]
+
+
+def outcome(c, envelope):
+    try:
+        return c.receive(envelope)
+    except ValueError as e:
+        return f"ValueError: {e}"
+
+
+@pytest.mark.parametrize("algorithm", ["rga", "fuguemax"])
+@pytest.mark.parametrize("seed", range(25))
+def test_the_buffer_rejects_exactly_what_the_old_one_did(algorithm, seed):
+    # Valid ops plus a misbehaving origin that reuses one of its character
+    # ids with different content, delivered in a scrambled order, so the
+    # conflict can turn up partway through draining a long backlog.
+    rng = random.Random(seed)
+    a, m = CausalText("A#1", algorithm=algorithm), CausalText("M#1", algorithm=algorithm)
+    made = []
+    for _ in range(30):
+        author = rng.choice([a, m])
+        made.append(author.insert(rng.randint(0, len(author.text())), "x"))
+        (m if author is a else a).receive(made[-1])
+    mine = [e for e in made if e["origin"] == "M#1"]
+    if not mine:
+        made.append(m.insert(0, "x"))
+        mine = made[-1:]
+    copy = rng.choice(mine)
+    # M's next op reuses that id with a different character, then two more
+    # ops from M follow it. Once everything is in, the reused id must clash.
+    bad = {"origin": "M#1", "seq": m.seq + 1, "op": {**copy["op"], "char": "!"}}
+    later = [{"origin": "M#1", "seq": m.seq + 2 + i, "op": {"kind": "delete", "target": copy["op"]["id"]}}
+             for i in range(2)]
+    made += [bad, *later]
+    order = rng.sample(made, len(made))
+    new, old = CausalText("D#1", algorithm=algorithm), OldBuffer("D#1", algorithm=algorithm)
+    for e in order:
+        assert outcome(new, e) == outcome(old, e)
+        assert new.applied == old.applied and set(new.buffer) == set(old.buffer)
+        assert new.rejected == old.rejected
+        assert new.doc.structural_state() == old.doc.structural_state()
+    assert list(new.rejected) == ["M#1"]  # the clash really happened
+    assert {("M#1", bad["seq"] + 1), ("M#1", bad["seq"] + 2)} <= set(new.buffer)  # and stopped M there

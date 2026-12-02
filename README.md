@@ -73,6 +73,7 @@ More detail is in the comments at the top of each file.
 | `replica.py` | One replica: links to peers, syncing, failure detector, commands |
 | `rga.py` | The RGA text CRDT on its own |
 | `fugue.py` | Fugue and FugueMax on their own |
+| `blocks.py` | Keeps a document's characters in blocks so a position can be found without walking the whole text |
 | `lww.py` | The last-writer-wins baseline |
 | `scenarios.py` | Runs the same scenarios on all three and prints the comparison below |
 | `traces.py` | Downloads real editing traces (pinned version, checked hash) and turns them into CRDT ops |
