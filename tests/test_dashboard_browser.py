@@ -19,7 +19,7 @@ import time
 import pytest
 
 from cluster import ROOT, TEST_BASE_PORT, send_command, wait_until
-from test_supervisor import SUPERVISOR, run_py, run_py_text, supervisor  # noqa: F401 (fixtures)
+from test_supervisor import SUPERVISOR, run_py, run_py_replicas, run_py_text, supervisor  # noqa: F401 (fixtures)
 
 DRIVER = os.path.join(ROOT, "tests", "dashboard_driver.mjs")
 
@@ -185,7 +185,7 @@ class Page:
             .querySelector('button').click()""")
 
 
-def all_up(panels):
+def all_up(panels, count=3):
     """Every replica answers, and every replica hears every peer.
 
     One read of the page, checked as a whole. (Reading it twice once let an
@@ -193,17 +193,17 @@ def all_up(panels):
     matters: right after startup a link may not be connected yet, and a
     message sent then only arrives later through repair.
     """
-    return len(panels) == 3 and all(
-        x["status"] == "up" and len(x["peers"]) == 2 and all(v == "up" for v in x["peers"].values())
+    return len(panels) == count and all(
+        x["status"] == "up" and len(x["peers"]) == count - 1 and all(v == "up" for v in x["peers"].values())
         for x in panels.values()
     )
 
 
 @pytest.fixture
-def page(run_py):  # noqa: F811
+def page(run_py, run_py_replicas):  # noqa: F811
     p = Page(f"http://localhost:{SUPERVISOR}/")
     try:
-        wait_until(lambda: all_up(p.panels()))
+        wait_until(lambda: all_up(p.panels(), run_py_replicas))
         yield p
     finally:
         p.close()
@@ -430,6 +430,24 @@ def test_typing_backwards_in_the_page_mixes_rga_up_but_not_fuguemax(page, run_py
                and len(page.panels()["A"]["text"]) == 4, timeout=15)
     assert page.panels()["A"]["text"] in expected
     assert page.problems() == []
+
+
+@pytest.mark.parametrize("run_py_replicas", [5])
+def test_five_replicas_get_five_panels_and_cut_off_buttons_that_work(page):
+    # The "Cut off X" buttons come from run.py's list of replicas, not a
+    # fixed A, B, C, so a fifth replica gets a working button too.
+    buttons = page.eval("[...document.querySelectorAll('[data-isolate]')].map(b => b.dataset.isolate)")
+    assert buttons == ["A", "B", "C", "D", "E"]
+    page.eval("document.querySelector('[data-isolate=E]').click()")
+    wait_until(lambda: sum(link["cut"] for link in supervisor({"type": "status"})["links"].values()) == 8)
+    page.type("A", "hi")
+    wait_until(lambda: all(page.panels()[r]["text"] == "hi" for r in "ABCD"))
+    assert page.panels()["E"]["text"] == ""
+    page.eval("document.getElementById('heal').click()")
+    wait_until(lambda: page.panels()["E"]["text"] == "hi")
+    # Every link shows how much it has delivered.
+    sizes = page.eval("[...document.querySelectorAll('.count-bytes')].map(c => c.textContent)")
+    assert len(sizes) == 20 and all(s.endswith("B") for s in sizes)
 
 
 def test_a_browser_that_stops_answering_fails_the_test_instead_of_hanging(monkeypatch):

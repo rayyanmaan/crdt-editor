@@ -19,7 +19,7 @@ from replica import Replica
 from test_cluster_text import text_of
 from test_network_faults import heal, net, partition  # noqa: F401 (net is a fixture)
 from test_storage import restart
-from test_supervisor import run_py, run_py_text  # noqa: F401 (fixtures net needs)
+from test_supervisor import run_py, run_py_replicas, run_py_text  # noqa: F401 (fixtures net needs)
 
 
 # ---- the register on its own --------------------------------------------------------

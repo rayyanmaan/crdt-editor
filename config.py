@@ -10,7 +10,13 @@ import os
 
 HOST = "localhost"
 
-REPLICA_IDS = ["A", "B", "C"]
+# How many replicas: CRDT_REPLICAS=5 gives A to E. Read by run.py, every
+# replica it starts, the proxy and the tests from this one place, so they
+# all agree. Fixed for the whole run.
+REPLICA_COUNT = int(os.environ.get("CRDT_REPLICAS", "3"))
+if not 2 <= REPLICA_COUNT <= 10:
+    raise SystemExit("CRDT_REPLICAS must be between 2 and 10")
+REPLICA_IDS = [chr(ord("A") + i) for i in range(REPLICA_COUNT)]
 
 # Replica A listens on BASE_PORT, B on BASE_PORT + 1, and so on. The tests set
 # CRDT_BASE_PORT to a different number so they don't clash with a running demo.
@@ -36,6 +42,10 @@ MAX_MESSAGE_BYTES = 2**20
 # It also serves the dashboard page.
 SUPERVISOR_PORT = BASE_PORT - 1
 
+# Ports used, from BASE_PORT: BASE-1 the supervisor, BASE to BASE+9 the
+# replicas, BASE+10 to BASE+99 the links (10 replicas have 90 one-way links),
+# so 8000 to 8100 by default.
+#
 # The fault-injection proxy (proxy.py) has one port per one-way link, keyed
 # by (from, to): A sends to B through LINK_PORTS[("A", "B")]. run.py starts
 # the proxy and sets CRDT_PROXY=on for its replicas. Replicas started on
@@ -89,3 +99,9 @@ CAUSAL_BUFFER = os.environ.get("CRDT_CAUSAL_BUFFER", "on") != "off"
 # counter and set, and a dropped text op shows up as a gap in our version
 # vector at the peer, which then gets it re-sent by repair.
 OUTBOX_LIMIT = 100
+
+# A test-only command, "inject", feeds ops that were made somewhere else
+# (a recorded editing trace) into a replica, as if they'd arrived from a
+# peer. Off unless CRDT_INJECT=on, which measure.py sets; never needed to
+# use the editor.
+ALLOW_INJECT = os.environ.get("CRDT_INJECT", "off") == "on"

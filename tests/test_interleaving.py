@@ -24,7 +24,7 @@ from rga import RGA
 from cluster import wait_until
 from test_cluster_text import Edits, everyone_has, text_of
 from test_network_faults import heal, net, partition  # noqa: F401 (net is a fixture)
-from test_supervisor import run_py, run_py_text  # noqa: F401 (fixtures net needs)
+from test_supervisor import run_py, run_py_replicas, run_py_text  # noqa: F401 (fixtures net needs)
 
 
 def type_concurrently(word_a, word_b, backwards):

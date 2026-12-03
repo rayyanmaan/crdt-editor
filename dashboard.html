@@ -79,9 +79,7 @@
 <section id="network" aria-label="Network">
   <h3>Network (every message between replicas goes through here)</h3>
   <div class="row">
-    <button data-isolate="A">Cut off A</button>
-    <button data-isolate="B">Cut off B</button>
-    <button data-isolate="C">Cut off C</button>
+    <span id="isolate"></span>  <!-- a "Cut off X" button per replica, made from run.py's list -->
     <button id="heal">Heal network</button>
     <span class="small" id="network-summary" role="status" aria-live="polite"></span>
   </div>
@@ -90,8 +88,8 @@
       <thead>
         <tr><th rowspan="2">Link</th><th rowspan="2" class="center">Cut</th>
           <th rowspan="2">Drop</th><th rowspan="2">Duplicate</th><th rowspan="2">Delay</th><th rowspan="2">Reorder</th>
-          <th colspan="4" class="center group">Messages so far</th></tr>
-        <tr><th class="num">Delivered</th><th class="num">Dropped</th><th class="num">Doubled</th><th class="num">Reordered</th></tr>
+          <th colspan="5" class="center group">Messages so far</th></tr>
+        <tr><th class="num">Delivered</th><th class="num">Dropped</th><th class="num">Doubled</th><th class="num">Reordered</th><th class="num">Bytes delivered</th></tr>
       </thead>
       <tbody id="links"></tbody>
     </table>
@@ -198,6 +196,7 @@ function connectSupervisor() {
     for (const [rid, info] of Object.entries(msg.replicas)) {
       if (!panels[rid]) {
         createPanel(rid, info.port);
+        addIsolateButton(rid);
       } else if (panels[rid].port !== info.port) {
         // The replica moved: drop the old connection and dial the new port.
         panels[rid].port = info.port;
@@ -261,7 +260,9 @@ function renderNetwork(links) {
     for (const input of Object.values(row.inputs)) input.disabled = false;
     const broken = link.cut || link.drop > 0 || link.duplicate > 0 || link.delay_ms > 0 || link.reorder_ms > 0;
     row.tr.classList.toggle("broken", broken);
-    for (const [key, cell] of Object.entries(row.counts)) cell.textContent = link[key];
+    for (const [key, cell] of Object.entries(row.counts)) {
+      cell.textContent = key === "bytes" ? formatBytes(forwardedBytes(link)) : link[key];
+    }
   }
   const cut = Object.keys(links).filter((n) => links[n].cut).map((n) => n.replace(">", "→"));
   const faulty = Object.keys(links).filter((n) => !links[n].cut && (links[n].drop > 0 ||
@@ -269,6 +270,17 @@ function renderNetwork(links) {
   const parts = [cut.length ? `cut: ${cut.join(", ")}` : "no links cut"];
   if (faulty.length) parts.push(`other faults on: ${faulty.join(", ")}`);
   document.getElementById("network-summary").textContent = parts.join("  ·  ");
+}
+
+// Bytes this link has delivered, all message types together.
+function forwardedBytes(link) {
+  return Object.values(link.traffic || {}).reduce((sum, t) => sum + t.forwarded[1], 0);
+}
+
+function formatBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
 function networkUnknown() {
@@ -315,7 +327,7 @@ function createLinkRow(tbody, link) {
   }
   // One cell per count, under its own column heading.
   const counts = {};
-  for (const key of ["passed", "dropped", "duplicated", "reordered"]) {
+  for (const key of ["passed", "dropped", "duplicated", "reordered", "bytes"]) {
     counts[key] = document.createElement("td");
     counts[key].className = `num count-${key}`;
     tr.append(counts[key]);
@@ -324,12 +336,17 @@ function createLinkRow(tbody, link) {
   return {tr, inputs, counts};
 }
 
-for (const b of document.querySelectorAll("[data-isolate]")) {
+// One "Cut off X" button per replica, added the first time run.py tells us
+// about X. Cutting X off is a partition into X alone and everyone else.
+function addIsolateButton(rid) {
+  const b = document.createElement("button");
+  b.dataset.isolate = rid;
+  b.textContent = `Cut off ${rid}`;
   b.onclick = () => {
-    const alone = b.dataset.isolate;
-    const others = ["A", "B", "C"].filter((r) => r !== alone);
-    network({type: "partition", groups: [[alone], others]});
+    const others = Object.keys(lastStatus ? lastStatus.replicas : panels).filter((r) => r !== rid);
+    network({type: "partition", groups: [[rid], others]});
   };
+  document.getElementById("isolate").append(b);
 }
 document.getElementById("heal").onclick = () => network({type: "heal"});
 

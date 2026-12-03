@@ -9,7 +9,8 @@ Two kinds of message arrive at a replica:
 - From other replicas ("hello", "sync", "vv", "ops", "lww"). These also say which replica sent
   them ("from") and which run of that replica ("inc", the incarnation).
 - From the dashboard or the tests ("increment", "add", "remove", "insert",
-  "delete", "get_state", "get_status"). These get a reply on the same connection.
+  "delete", "get_state", "get_status", and the test-only "inject"). These get
+  a reply on the same connection.
 
 The supervisor (run.py) uses the same format for its own commands ("start",
 "kill", "link", "partition", "heal", "status").
@@ -26,7 +27,7 @@ import json
 VERSION = 1
 
 PEER_TYPES = {"hello", "sync", "vv", "ops", "lww"}
-COMMAND_TYPES = {"increment", "add", "remove", "insert", "delete", "get_state", "get_status"}
+COMMAND_TYPES = {"increment", "add", "remove", "insert", "delete", "get_state", "get_status", "inject"}
 SUPERVISOR_TYPES = {"start", "kill", "link", "partition", "heal", "status"}
 
 

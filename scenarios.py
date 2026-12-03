@@ -102,7 +102,7 @@ class RunPy:
         self.data = tempfile.mkdtemp(prefix="crdt-scenarios-")
 
     def __enter__(self):
-        env = {**os.environ, "CRDT_BASE_PORT": str(BASE_PORT), "CRDT_DATA_DIR": self.data}
+        env = {**os.environ, "CRDT_BASE_PORT": str(BASE_PORT), "CRDT_DATA_DIR": self.data, "CRDT_REPLICAS": "3"}
         self.proc = subprocess.Popen(
             [sys.executable, "run.py", "--text", self.algorithm], cwd=ROOT, env=env,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

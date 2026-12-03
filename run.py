@@ -3,6 +3,7 @@
 Usage:  python run.py                  (Ctrl-C stops everything)
         python run.py --fresh          delete what the replicas saved, and start from nothing
         python run.py --text fuguemax  which text CRDT: rga (default), fuguemax or fugue
+        CRDT_REPLICAS=5 python run.py  five replicas (A to E) instead of three (2 to 10)
 
 Each replica is a real OS process with its own memory, so the only way they
 can share anything is over the network. You can also start them one by one
@@ -119,6 +120,11 @@ class Supervisor:
                 for rid in REPLICAS
             },
             "links": self.network.status(),
+            # For measure.py: when "heal" was last applied (time.monotonic(),
+            # one clock for the whole machine) and how late the proxy's
+            # event loop has been running.
+            "healed_at": self.network.healed_at,
+            "proxy_lag_ms": dict(self.network.lag_ms),
         }
 
     async def handle(self, ws):
@@ -167,7 +173,11 @@ class Supervisor:
                 await self.network.serve_all(links)
                 for rid in REPLICAS:
                     await self.start(rid)
-                await self.serve_commands(stop)
+                lag = asyncio.ensure_future(self.network.watch_lag())
+                try:
+                    await self.serve_commands(stop)
+                finally:
+                    lag.cancel()
         finally:
             for proc in self.procs.values():
                 if proc.returncode is None:

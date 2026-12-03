@@ -13,7 +13,7 @@ import pytest
 from cluster import Cluster, wait_until
 from config import REPLICA_IDS
 from test_cluster_text import Edits, everyone_has, text_of
-from test_supervisor import run_py, run_py_text, supervisor  # noqa: F401 (fixtures)
+from test_supervisor import run_py, run_py_replicas, run_py_text, supervisor  # noqa: F401 (fixtures)
 
 
 @pytest.fixture
@@ -108,10 +108,11 @@ def test_half_of_all_messages_lost_still_converges(net):
     for rid, word in [("A", "one "), ("B", "two "), ("C", "three ")]:
         edits.record(net.type(rid, "end", word))
     wait_until(lambda: everyone_has(net, edits), timeout=30)
-    # Messages really were lost along the way. (Checked in total: a link
-    # that only carried a few messages before everything converged can
-    # pass them all by chance, about 1 time in 8 for 3 messages.)
-    assert sum(link["dropped"] for link in links().values()) > 5
+    # The 50% loss really was in force. Waited for, not checked once:
+    # since repair got faster, everything can converge after only a dozen
+    # or so messages, and then "more than 5 dropped" was down to chance
+    # (it failed now and then). Messages keep flowing, so it soon holds.
+    wait_until(lambda: sum(link["dropped"] for link in links().values()) > 5, timeout=10)
 
 
 def test_every_message_duplicated_changes_nothing(net):

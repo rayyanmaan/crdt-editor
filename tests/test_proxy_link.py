@@ -145,3 +145,75 @@ def test_reordered_counts_messages_that_arrive_after_a_later_one():
         return inversions, link.counts["reordered"]
     inversions, counted = run(with_link(scenario, reorder_ms=300))
     assert counted == inversions > 0
+
+
+# ---- bytes per message type ---------------------------------------------------------
+
+def test_the_type_is_read_from_the_start_of_the_message():
+    assert proxy.message_type('{"v": 1, "type": "ops", "ops": []}') == "ops"
+    assert proxy.message_type('{"v": 1, "type": "vv", "from": "A"}') == "vv"
+    # Only the start is read: "type" deep inside a big message doesn't count.
+    assert proxy.message_type('{"v": 1, "x": "' + "a" * 100 + '", "type": "ops"}') == "other"
+    assert proxy.message_type(b"binary") == "other"
+
+
+def test_bytes_are_utf8_bytes_not_characters():
+    assert proxy.message_bytes("abc") == 3
+    assert proxy.message_bytes("é") == 2
+    assert proxy.message_bytes("😀") == 4
+    assert proxy.message_bytes(b"\x00\x01") == 2
+
+
+def msg(kind, text):
+    return f'{{"v": 1, "type": "{kind}", "text": "{text}"}}'
+
+
+def test_bytes_received_forwarded_and_dropped_are_counted_per_type():
+    one, two = msg("ops", "😀é"), msg("vv", "x")
+
+    async def scenario(link, sender, receiver):
+        await sender.send(one)
+        await sender.send(two)
+        await until(lambda: len(receiver.got) == 4)  # duplicate=1: each arrives twice
+        link.update({"duplicate": 0.0, "drop": 1.0})
+        await sender.send(one)
+        await asyncio.sleep(0.2)
+        return link.status()["traffic"]
+
+    traffic = run(with_link(scenario, duplicate=1.0))
+    size_one, size_two = len(one.encode()), len(two.encode())
+    assert traffic["ops"] == {"received": [2, 2 * size_one], "forwarded": [2, 2 * size_one],
+                              "dropped": [1, size_one]}
+    assert traffic["vv"] == {"received": [1, size_two], "forwarded": [2, 2 * size_two],
+                             "dropped": [0, 0]}
+
+
+def test_messages_lost_to_a_cut_count_as_dropped_bytes():
+    one = msg("ops", "in flight")
+
+    async def scenario(link, sender, receiver):
+        await sender.send(one)
+        await asyncio.sleep(0.1)
+        link.update({"cut": True})
+        await asyncio.sleep(0.6)
+        return link.status()["traffic"]
+
+    traffic = run(with_link(scenario, delay_ms=400))
+    assert traffic["ops"]["dropped"] == [1, len(one.encode())]
+    assert traffic["ops"]["forwarded"] == [0, 0]
+
+
+def test_messages_held_back_when_the_receiver_dies_count_as_dropped():
+    one = msg("ops", "delayed")
+
+    async def scenario(link, sender, receiver):
+        await sender.send(one)
+        await sender.send(one)
+        await asyncio.sleep(0.1)
+        await receiver.stop()  # gone while both are still waiting out the delay
+        await until(lambda: link.status()["traffic"]["ops"]["dropped"][0] == 2)
+        return link.status()["traffic"]
+
+    traffic = run(with_link(scenario, delay_ms=1000))
+    assert traffic["ops"]["dropped"] == [2, 2 * len(one.encode())]
+    assert traffic["ops"]["forwarded"] == [0, 0]

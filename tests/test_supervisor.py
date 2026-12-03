@@ -66,9 +66,16 @@ def run_py_text():
 
 
 @pytest.fixture
-def run_py(tmp_path, run_py_text):
+def run_py_replicas():
+    """How many replicas run_py starts. A test can change it with
+    @pytest.mark.parametrize("run_py_replicas", [5])."""
+    return 3
+
+
+@pytest.fixture
+def run_py(tmp_path, run_py_text, run_py_replicas):
     env = {**os.environ, "CRDT_BASE_PORT": str(TEST_BASE_PORT), "CRDT_DATA_DIR": str(tmp_path / "data"),
-           "CRDT_TEXT": run_py_text}
+           "CRDT_TEXT": run_py_text, "CRDT_REPLICAS": str(run_py_replicas)}
     with open(tmp_path / "run.log", "w") as log:
         proc = subprocess.Popen(
             [sys.executable, "run.py"], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT
@@ -307,3 +314,13 @@ def test_starting_with_a_different_algorithm_than_the_saved_data_explains_itself
         raise AssertionError("run.py started instead of refusing")
     assert proc.returncode != 0
     assert expected in stderr and "--fresh" in stderr
+
+
+@pytest.mark.parametrize("count, ok", [("1", False), ("2", True), ("5", True), ("10", True), ("11", False)])
+def test_the_replica_count_must_be_2_to_10(count, ok):
+    done = subprocess.run([sys.executable, "-c", "import config; print(''.join(config.REPLICA_IDS))"],
+                          cwd=ROOT, env={**os.environ, "CRDT_REPLICAS": count}, capture_output=True, text=True,
+                          timeout=30)
+    assert (done.returncode == 0) == ok, done.stderr
+    if ok:
+        assert done.stdout.strip() == "ABCDEFGHIJ"[:int(count)]

@@ -235,7 +235,7 @@ def catchup_after_losing_its_disk(algorithm, n):
 
     sup, a, c = BENCH_BASE_PORT - 1, BENCH_BASE_PORT, BENCH_BASE_PORT + 2
     data = tempfile.mkdtemp(prefix="crdt-bench-net-")
-    env = {**os.environ, "CRDT_BASE_PORT": str(BENCH_BASE_PORT), "CRDT_DATA_DIR": data}
+    env = {**os.environ, "CRDT_BASE_PORT": str(BENCH_BASE_PORT), "CRDT_DATA_DIR": data, "CRDT_REPLICAS": "3"}
     proc = subprocess.Popen([sys.executable, "run.py", "--text", algorithm], cwd=ROOT, env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:

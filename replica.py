@@ -46,6 +46,7 @@ buffer list for every typed character made typing slow on a long document.
 import asyncio
 import logging
 import os
+import resource
 import sys
 import time
 
@@ -55,7 +56,7 @@ from websockets.asyncio.server import serve
 
 from causal import CausalText
 from config import (
-    ALLOWED_ORIGINS, CAUSAL_BUFFER, DATA_DIR, HOST, TEXT_ALGORITHM, TEXT_ALGORITHMS, LINK_PORTS, MAX_INSERT_CHARS, MAX_MESSAGE_BYTES,
+    ALLOW_INJECT, ALLOWED_ORIGINS, CAUSAL_BUFFER, DATA_DIR, HOST, TEXT_ALGORITHM, TEXT_ALGORITHMS, LINK_PORTS, MAX_INSERT_CHARS, MAX_MESSAGE_BYTES,
     OUTBOX_LIMIT, RECONNECT_DELAY, REPAIR_BATCH, REPLICAS, SUSPECT_AFTER, SYNC_INTERVAL, USE_PROXY,
 )
 from gcounter import GCounter
@@ -111,6 +112,10 @@ class Replica:
 
         # Peers whose outgoing link is currently open.
         self.connected = set()
+        # Messages we meant to send but didn't, by reason. Nothing here is
+        # lost for good (sync and repair send it again), but it's traffic
+        # the proxy never sees, so measurements report it separately.
+        self.unsent = {"link_down": 0, "outbox_full": 0, "link_failed": 0}
 
         # When we last received anything from each peer, and which run of it
         # that was. Uses time.monotonic(), which never jumps backwards the way
@@ -370,6 +375,8 @@ class Replica:
             return self.on_delete(msg)
         if kind == "get_status":
             return self.status()
+        if kind == "inject":
+            return self.on_inject(msg)
 
         return self.state(full=msg.get("full") is True)
 
@@ -427,6 +434,50 @@ class Replica:
         self.durably(self.storage.append_ops, envelopes)
         self.broadcast_ops(envelopes)
         return self.edited(ops=envelopes)
+
+    def on_inject(self, msg):
+        """Test-only: take ops someone else made (a recorded editing trace)
+        as if they'd arrived from a peer, then pass them on like our own.
+
+        Same path as an "ops" message: checked, duplicates dropped, saved to
+        disk, then given to the causal layer. Never through our own typing
+        (_local), so trace ops keep their own origin and numbering. Only
+        with CRDT_INJECT=on (config.ALLOW_INJECT), which measure.py sets.
+        """
+        if not ALLOW_INJECT:
+            return {"type": "error", "error": "inject is only allowed with CRDT_INJECT=on"}
+        if self.lww_mode:
+            return {"type": "error", "error": "last-writer-wins has no ops to inject"}
+        ops = msg.get("ops")
+        if not isinstance(ops, list) or not 1 <= len(ops) <= REPAIR_BATCH:
+            return {"type": "error", "error": f"ops must be a list of 1 to {REPAIR_BATCH} envelopes"}
+        new = self.new_envelopes(ops)
+        self.durably(self.storage.append_ops, new)
+        applied, refused = 0, []
+        # Report what new_envelopes left out for a reason (not just "seen
+        # it already"): malformed envelopes, and a known (origin, seq) with
+        # different content.
+        taken = {(e["origin"], e["seq"]): e for e in new}
+        for envelope in ops:
+            try:
+                self.text.validate_envelope(envelope)
+            except ValueError as e:
+                refused.append(f"malformed: {e}")
+                continue
+            key = (envelope["origin"], envelope["seq"])
+            kept = taken.get(key) or self.text.log.get(key[0], {}).get(key[1])
+            if kept is not None and kept != envelope:
+                refused.append(f"{key[0]}:{key[1]}: conflicting duplicate")
+        for envelope in new:
+            try:
+                applied += self.text.receive(envelope)
+            except ValueError as e:
+                refused.append(f"{envelope.get('origin')}:{envelope.get('seq')}: {e}")
+        self.broadcast_ops(new)
+        # stored: new to us and on disk. applied: how many ops went into the
+        # document as a result (these and any they unblocked).
+        return {"type": "injected", "id": self.id, "stored": len(new), "applied": applied,
+                "refused": refused, "length": self.text_length()}
 
     def current_text(self):
         return self.lww.text if self.lww_mode else self.text.text()
@@ -498,7 +549,12 @@ class Replica:
                 "buffered": len(self.text.buffer),
                 "rejected": len(self.text.rejected),
                 "logged": sum(len(ops) for ops in self.text.log.values()),
+                # Characters ever inserted (visible + tombstones), to explain memory.
+                "nodes": len(self.text.doc.nodes) - 1,
+                "tombstones": self.text.doc.tombstones(),
             })
+        status["unsent"] = dict(self.unsent)
+        status["max_rss_bytes"] = max_rss_bytes()
         return status
 
     def state(self, full=False):
@@ -545,13 +601,15 @@ class Replica:
     def send(self, peer, msg):
         """Queue a message for a peer. Only sent if the link is up."""
         if peer not in self.connected:
+            self.unsent["link_down"] += 1
             return
         try:
             self.outbox[peer].put_nowait(self.envelope(msg))
         except asyncio.QueueFull:
             # The link is backed up, so this message is dropped. That's safe
-            # only because every sync carries the full state.
-            pass
+            # only because every sync carries the full state, and a lost
+            # text op is sent again by repair.
+            self.unsent["outbox_full"] += 1
 
     def envelope(self, msg):
         """Who we are, which run, and which text algorithm, on every message."""
@@ -567,6 +625,7 @@ class Replica:
         # Through the proxy's port for this one link, or straight to the peer.
         port = LINK_PORTS[(self.id, peer)] if USE_PROXY else REPLICAS[peer]
         url = f"ws://{HOST}:{port}"
+        in_hand = None  # a message taken from the outbox but not yet sent
         while True:
             try:
                 async with connect(url) as ws:
@@ -574,8 +633,9 @@ class Replica:
                     self.log.info("link to %s is up", peer)
                     await ws.send(encode(self.envelope({"type": "hello"})))
                     while True:
-                        msg = await self.outbox[peer].get()
-                        await ws.send(encode(msg))
+                        in_hand = await self.outbox[peer].get()
+                        await ws.send(encode(in_hand))
+                        in_hand = None
             # OSError: peer not listening. TimeoutError: the connection attempt
             # stalled (on Python 3.9 asyncio's TimeoutError is not an OSError).
             # WebSocketException: the link closed, or the handshake failed.
@@ -584,6 +644,8 @@ class Replica:
                     self.log.warning("link to %s is down, retrying", peer)
                 self.connected.discard(peer)
                 # Drop anything queued for the dead link.
+                self.unsent["link_failed"] += self.outbox[peer].qsize() + (in_hand is not None)
+                in_hand = None
                 self.outbox[peer] = asyncio.Queue(OUTBOX_LIMIT)
                 await asyncio.sleep(RECONNECT_DELAY)
 
@@ -628,6 +690,13 @@ class Replica:
                 self.sync_loop(),
                 *(self.keep_link_open(peer) for peer in self.peers),
             )
+
+
+def max_rss_bytes():
+    """The most memory this process has had in RAM so far (peak resident set
+    size). macOS reports it in bytes, Linux in kilobytes."""
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak if sys.platform == "darwin" else peak * 1024
 
 
 def is_index(value):

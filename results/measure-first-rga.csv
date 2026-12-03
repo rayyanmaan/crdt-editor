@@ -1,0 +1,4 @@
+label,run,text,replicas,workload,seed,ok,convergence_s,restart_to_ready_s,accepted_ops,trace_ops,bot_ops,ops_bytes_forwarded,vv_bytes_forwarded,sync_bytes_forwarded,all_bytes_forwarded,max_rss_mb,proxy_lag_max_ms,load_seconds
+first-rga,1,rga,5,trace+bots,1,True,1.932,0.339,26559,26078,481,13983928,152615,27000,14165583,73.8,13.2,13.107
+first-rga,2,rga,5,trace+bots,2,True,1.654,0.385,26558,26078,480,13948767,155679,31590,14138076,73.6,7.4,13.106
+first-rga,3,rga,5,trace+bots,3,True,1.681,0.333,26559,26078,481,13951118,152619,27000,14132777,72.7,1.1,13.107

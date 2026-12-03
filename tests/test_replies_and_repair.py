@@ -152,3 +152,67 @@ def test_status_does_not_build_the_text(a, monkeypatch):
     # index is a later step), but its reply doesn't build the text.
     monkeypatch.setattr(a.text.doc, "visible", visible)
     assert a.on_command({"type": "insert", "index": "end", "text": "!"})["length"] == 6
+
+
+# ---- inject (test-only) ---------------------------------------------------------------
+
+def test_inject_is_refused_unless_turned_on(a):
+    reply = a.on_command({"type": "inject", "ops": made_by_b(1)})
+    assert reply["type"] == "error" and "CRDT_INJECT" in reply["error"]
+    assert a.text.text() == ""
+
+
+def test_inject_saves_applies_and_passes_on_ops_made_elsewhere(a, monkeypatch, tmp_path):
+    import json
+    import replica as replica_module
+    monkeypatch.setattr(replica_module, "ALLOW_INJECT", True)
+    ops = made_by_b(5)
+    reply = a.on_command({"type": "inject", "ops": ops[:3]})
+    assert reply == {"type": "injected", "id": "A", "stored": 3, "applied": 3, "refused": [], "length": 3}
+    # Saved to disk like ops from a peer, and sent on to every peer.
+    with open(tmp_path / "unit-data" / "A" / "ops.log") as f:
+        assert [json.loads(line) for line in f] == ops[:3]
+    sent = [(peer, msg["ops"]) for peer, msg in a.sent if msg["type"] == "ops"]
+    assert sent == [("B", ops[:3]), ("C", ops[:3])]
+    # Again, overlapping: only the new ones count, and nothing is sent twice.
+    a.sent.clear()
+    reply = a.on_command({"type": "inject", "ops": ops[2:]})
+    assert reply["stored"] == 2 and reply["applied"] == 2
+    assert [m["ops"] for _, m in a.sent if m["type"] == "ops"] == [ops[3:], ops[3:]]
+    # The ops keep their own origin: our own numbering is untouched.
+    assert a.text.seq == 0 and a.text.version_vector() == {"B#1": 5}
+
+
+def test_inject_reports_ops_it_could_not_take(a, monkeypatch):
+    import replica as replica_module
+    monkeypatch.setattr(replica_module, "ALLOW_INJECT", True)
+    good = made_by_b(1)[0]
+    clash = {**good, "seq": 2, "op": {**good["op"], "char": "!"}}  # same id, different character
+    reply = a.on_command({"type": "inject", "ops": [good, clash]})
+    assert reply["stored"] == 2 and reply["applied"] == 1 and len(reply["refused"]) == 1
+    assert a.on_command({"type": "inject", "ops": []})["type"] == "error"
+    assert a.on_command({"type": "inject", "ops": made_by_b(REPAIR_BATCH + 1)})["type"] == "error"
+
+
+def test_messages_that_could_not_be_sent_are_counted(a):
+    real = Replica.send
+    a.send = lambda peer, msg: real(a, peer, msg)  # the real send again
+    a.send_sync_round()  # no link is up in this test: nothing can go
+    assert a.on_command({"type": "get_status"})["unsent"]["link_down"] == 4
+
+
+def test_inject_reports_malformed_and_conflicting_envelopes(a, monkeypatch):
+    import replica as replica_module
+    monkeypatch.setattr(replica_module, "ALLOW_INJECT", True)
+    good = made_by_b(1)[0]
+    a.on_command({"type": "inject", "ops": [good]})
+    other = {**good, "op": {**good["op"], "char": "!"}}  # B#1:1 again, different content
+    reply = a.on_command({"type": "inject", "ops": [other, {"origin": "B#1"}]})
+    assert reply["stored"] == 0
+    assert any("conflicting duplicate" in r for r in reply["refused"])
+    assert any("malformed" in r for r in reply["refused"])
+    # And two different ops with one number in the same batch.
+    fresh = made_by_b(2)[1]
+    twin = {**fresh, "op": {**fresh["op"], "char": "?"}}
+    reply = a.on_command({"type": "inject", "ops": [fresh, twin]})
+    assert reply["stored"] == 1 and any("conflicting duplicate" in r for r in reply["refused"])

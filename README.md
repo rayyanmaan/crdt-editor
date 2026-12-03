@@ -23,7 +23,7 @@ Each replica saves its state in `data/`, so stopping and starting `run.py` keeps
 
 By default the text uses RGA. To use another one, start with `python run.py --fresh --text fuguemax` (or `--text lww`). The saved data remembers which one wrote it, so switching needs `--fresh`.
 
-`run.py` starts three replicas (A, B and C), each as its own process, plus a fake network that sits between them. It uses ports 8000 to 8016 on localhost.
+`run.py` starts three replicas (A, B and C), each as its own process, plus a fake network that sits between them. It uses ports 8000 to 8016 on localhost. For more replicas, set `CRDT_REPLICAS` (2 to 10): `CRDT_REPLICAS=5 python run.py --fresh` starts A to E, and the dashboard shows all five. Ten replicas use ports 8000 to 8100.
 
 ## What you can do on the dashboard
 
@@ -78,6 +78,7 @@ More detail is in the comments at the top of each file.
 | `scenarios.py` | Runs the same scenarios on all three and prints the comparison below |
 | `traces.py` | Downloads real editing traces (pinned version, checked hash) and turns them into CRDT ops |
 | `bench.py`, `MEASURING.md` | Times each layer; what every measurement means |
+| `measure.py` | Runs the whole system under load with faults, checks it and measures it |
 | `causal.py` | Edit log, version vectors, causal buffer and repair for the text |
 | `gcounter.py`, `orset.py` | The counter and set CRDTs |
 | `storage.py` | Saving to disk and loading it back |
@@ -127,14 +128,26 @@ python traces.py check friendsforever_flat
 
 `fetch` downloads a pinned version and refuses it if its SHA-256 doesn't match. `check` replays the trace two independent ways, on a plain Python string and by typing it into RGA and FugueMax, and checks they agree. `friendsforever_flat` is two people writing together, 26,078 edits (23,720 characters typed, 2,358 deleted); both CRDTs end with exactly its final text.
 
+## Measuring the running system
+
+`measure.py` runs the real thing (5 replica processes through the fake network by default), feeds the trace into one replica while bots type into the others, cuts the network in two, crashes and restarts a replica, then heals the network and times how long it takes until every replica has every accepted edit. It then checks every replica's whole document against its own list of accepted edits.
+
+```
+python traces.py fetch friendsforever_flat     (once)
+python measure.py --text rga
+python measure.py --text fuguemax --repeat 5 --label mine
+```
+
+Results go to `results/measure-<label>.json` and `.csv`. `MEASURING.md` says exactly what each number means and what it doesn't include.
+
 ## What it doesn't do yet
 
 - fsync protects against a crashed process, and mostly against a crashed machine. On macOS a drive can still hold fsync'd data in its own cache, so a power cut could lose the last few edits.
-- There are exactly three replicas, set in `config.py`.
+- The set of replicas is fixed while it runs (2 to 10, chosen at start).
 - FugueMax's guarantee is about runs of typing done while people can't see each other's edits. It doesn't promise anything about, say, editing inside someone else's word at the same time.
-- Everything is kept forever (the edit log and tombstones), and inserting is slow on long documents (FugueMax takes about 4 seconds for 8,000 characters).
+- Everything is kept forever (the edit log and tombstones), and a restarted replica replays its whole log.
 - It only runs on macOS and Linux.
 
 ## What's next
 
-- Replaying a real editing trace from the Eg-walker paper on 5 to 10 replicas and measuring convergence time, bytes sent and how much memory tombstones take.
+- Repeated measured runs (RGA and FugueMax, 5 replicas) with a results table here: convergence time after a partition heals, bytes sent per message type, and memory.
