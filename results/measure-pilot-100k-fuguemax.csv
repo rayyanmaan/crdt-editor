@@ -1,0 +1,2 @@
+label,run,text,replicas,workload,seed,ok,convergence_s,restart_to_ready_s,accepted_ops,trace_ops,bot_ops,ops_bytes_forwarded,vv_bytes_forwarded,sync_bytes_forwarded,all_bytes_forwarded,max_rss_mb,proxy_lag_max_ms,load_seconds
+pilot-100k-fuguemax,1,fuguemax,5,trace+bots,1,True,6.089,1.809,106192,104312,1880,77950848,764084,102620,78819712,222.8,101.6,52.416

@@ -1,0 +1,2 @@
+label,run,text,replicas,workload,seed,ok,convergence_s,restart_to_ready_s,accepted_ops,trace_ops,bot_ops,ops_bytes_forwarded,vv_bytes_forwarded,sync_bytes_forwarded,all_bytes_forwarded,max_rss_mb,proxy_lag_max_ms,load_seconds
+pilot-100k-rga,1,rga,5,trace+bots,1,True,3.962,1.526,106214,104312,1902,56399455,736648,88830,57226973,172.7,12.4,52.413

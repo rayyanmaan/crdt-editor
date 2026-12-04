@@ -1,4 +1,4 @@
 label,run,text,replicas,workload,seed,ok,convergence_s,restart_to_ready_s,accepted_ops,trace_ops,bot_ops,ops_bytes_forwarded,vv_bytes_forwarded,sync_bytes_forwarded,all_bytes_forwarded,max_rss_mb,proxy_lag_max_ms,load_seconds
-first-fuguemax,1,fuguemax,5,trace+bots,1,True,1.958,0.438,26558,26078,480,18930903,160765,30800,19124628,92.1,7.5,13.107
-first-fuguemax,2,fuguemax,5,trace+bots,2,True,1.84,0.441,26558,26078,480,18974571,161287,31080,19169098,91.6,1.2,13.106
-first-fuguemax,3,fuguemax,5,trace+bots,3,True,1.784,0.487,26558,26078,480,18894443,164997,36400,19098000,90.7,2.7,13.107
+first-fuguemax,1,fuguemax,5,trace+bots,1,True,1.809,0.498,26548,26078,470,19104526,150722,27440,19284848,72.6,13.2,13.109
+first-fuguemax,2,fuguemax,5,trace+bots,2,True,2.468,0.549,26506,26078,428,25167832,161462,36260,25367714,73.5,185.9,15.386
+first-fuguemax,3,fuguemax,5,trace+bots,3,True,1.805,0.439,26555,26078,477,19000871,147414,22680,19173125,73.8,60.7,13.11

@@ -298,8 +298,13 @@ def verify(manifest, states, algorithm, expected_text=None, strict=True):
 
     Strict (the normal case): every replica's whole structure must equal
     the harness's own replay of the manifest. That checks order, content,
-    references and deletions independently of the replicas, so even the
-    same mistake on every replica is caught.
+    references and deletions without trusting anything the replicas say
+    about themselves, so the same mistake on every replica (a lost op,
+    wrong content, a wrongly deleted character, text that doesn't match
+    the structure) is caught. The replay uses the same CRDT code as the
+    replicas, so a bug in the CRDT's ordering rule itself would be made
+    here too: that is what the CRDT's own tests (test_rga, test_fugue,
+    test_blocks against the old versions) are for.
 
     Not strict (a reply was lost, so the replicas may legitimately hold an
     edit the harness never heard about): every accepted insert must be
@@ -355,6 +360,10 @@ def verify(manifest, states, algorithm, expected_text=None, strict=True):
             problems.append(f"{rid}: structure differs from the harness's own replay of the accepted ops")
         if s["text_structure"] != first["text_structure"]:
             problems.append(f"{rid}: structure differs from {first['id']}'s")
+        # The text it shows must be its structure's visible characters in
+        # order (every row ends char, deleted), not just the same as others'.
+        if text["text"] != "".join(row[-2] for row in s["text_structure"] if not row[-1]):
+            problems.append(f"{rid}: its text doesn't match its own structure")
         if text["text"] != first["text"]["text"]:
             problems.append(f"{rid}: text differs from {first['id']}'s")
         if expected_text is not None and text["text"] != expected_text:
@@ -376,10 +385,21 @@ def run_once(args, seed):
     import traces
 
     rng = random.Random(seed)
-    trace_ops, expected = [], None
+    # The trace, once or several times. Each copy is its own author
+    # ("trace#1", "trace#2", ...) typing the same session into the shared
+    # document at the same time: a way to get more load from one real
+    # trace. Only a single copy has a known final text to compare with.
+    copies = []
+    expected = None
     if args.workload in ("trace", "trace+bots"):
         data = traces.load(args.trace)
-        trace_ops, expected = traces.to_envelopes(data, args.text, txns=args.txns, check_every=0)
+        for k in range(args.trace_copies):
+            ops, expected = traces.to_envelopes(data, args.text, origin=f"trace#{k + 1}",
+                                                txns=args.txns, check_every=0)
+            copies.append(ops)
+        if args.trace_copies > 1:
+            expected = None
+    trace_ops = [e for ops in copies for e in ops]
     system = System(args.text, args.replicas, args.base_port)
     manifest = Manifest()
     bots = []
@@ -398,6 +418,17 @@ def run_once(args, seed):
         near = ids[:len(ids) // 2] or ids[:1]  # A's side, e.g. A, B of 5
         far = [r for r in ids if r not in near]
         victim = far[len(far) // 2] if far else None  # crashed, on the far side
+
+        # Which replica each copy of the trace is fed into: spread over the
+        # replicas (so with several copies both sides of the partition get
+        # some), never the one that will be crashed. Batches from the copies
+        # take turns.
+        targets = [r for r in ids if r != victim or args.no_faults]
+        jobs = []
+        for start in range(0, max((len(ops) for ops in copies), default=0), INJECT_BATCH):
+            for k, ops in enumerate(copies):
+                if start < len(ops):
+                    jobs.append((targets[(k * len(targets)) // len(copies)], ops[start:start + INJECT_BATCH]))
         schedule = [] if args.no_faults else [
             (1 / 3, "partition"), (1 / 2, "kill"), (2 / 3, "restart"),
         ]
@@ -427,11 +458,10 @@ def run_once(args, seed):
         if trace_ops:
             interval = INJECT_BATCH / args.trace_rate
             next_at = time.monotonic()
-            for start in range(0, len(trace_ops), INJECT_BATCH):
-                while schedule and start / len(trace_ops) >= schedule[0][0]:
+            for done, (target, batch) in enumerate(jobs):
+                while schedule and done / len(jobs) >= schedule[0][0]:
                     fault(schedule.pop(0)[1])
-                batch = trace_ops[start:start + INJECT_BATCH]
-                reply = system.conns[ids[0]].ask({"type": "inject", "ops": batch})
+                reply = system.conns[target].ask({"type": "inject", "ops": batch})
                 if reply.get("type") != "injected" or reply["refused"] or reply["stored"] != len(batch):
                     raise RuntimeError(f"inject failed: {reply}")
                 manifest.add(batch)
@@ -475,14 +505,18 @@ def run_once(args, seed):
             time.sleep(POLL_SECONDS)
         poll_round_s = (time.monotonic() - heal_sent) / polls if polls else None
 
+        # Counters and memory first: fetching and checking the full state
+        # builds big temporary copies and keeps sync traffic flowing, which
+        # would otherwise end up in the numbers.
+        final_status = [system.status(rid) for rid in ids]
+        sup = system.tell({"type": "status"})
+        rss_now = {rid: current_rss_bytes(info["pid"]) for rid, info in sup["replicas"].items()}
+
         # The full check, after the timer.
         states = [system.conns[rid].ask({"type": "get_state", "full": True}, timeout=120) for rid in ids]
         problems = verify(frozen, states, args.text, expected if args.workload == "trace" else None, strict)
         if converged_at is None:
             problems.insert(0, f"didn't converge within {args.timeout} s of healing")
-        final_status = [system.status(rid) for rid in ids]
-        sup = system.tell({"type": "status"})
-        rss_now = {rid: current_rss_bytes(info["pid"]) for rid, info in sup["replicas"].items()}
         return {
             "ok": not problems,
             "problems": problems,
@@ -602,6 +636,8 @@ def main():
     parser.add_argument("--workload", default="trace+bots", choices=["trace", "bots", "trace+bots"])
     parser.add_argument("--trace", default="friendsforever_flat")
     parser.add_argument("--txns", type=int, help="only the first N transactions of the trace (pilot runs)")
+    parser.add_argument("--trace-copies", type=int, default=1,
+                        help="feed the trace this many times, as separate authors, into different replicas")
     parser.add_argument("--trace-rate", type=float, default=2000, help="trace ops injected per second")
     parser.add_argument("--bot-rate", type=float, default=10, help="edits per second per bot")
     parser.add_argument("--seconds", type=float, default=20, help="load time for bots-only runs")

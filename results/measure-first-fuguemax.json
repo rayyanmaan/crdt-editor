@@ -1,6 +1,6 @@
 {
   "environment": {
-    "commit": "8f22550",
+    "commit": "7cd04fa",
     "uncommitted_changes": true,
     "python": "3.9.6",
     "websockets": "13.1",
@@ -8,12 +8,12 @@
     "cpu": "arm",
     "memory_bytes": 17179869184,
     "load_average_at_start": [
-      3.49169921875,
-      3.7958984375,
-      3.97900390625
+      3.12158203125,
+      3.45263671875,
+      3.9921875
     ],
     "fsync": "on",
-    "when": "2026-11-17 12:31:43"
+    "when": "2026-11-17 17:56:05"
   },
   "settings": {
     "text": "fuguemax",
@@ -21,6 +21,7 @@
     "workload": "trace+bots",
     "trace": "friendsforever_flat",
     "txns": null,
+    "trace_copies": 1,
     "trace_rate": 2000,
     "bot_rate": 10,
     "seconds": 20,
@@ -37,40 +38,40 @@
       "ok": true,
       "problems": [],
       "seed": 1,
-      "load_seconds": 13.107,
-      "convergence_s": 1.958,
-      "heal_request_s": 0.0047,
+      "load_seconds": 13.109,
+      "convergence_s": 1.809,
+      "heal_request_s": 0.0025,
       "poll_sleep_s": 0.05,
-      "poll_round_s": 0.0593,
-      "polls": 33,
+      "poll_round_s": 0.0603,
+      "polls": 30,
       "strict_check": true,
       "lost_replies": 0,
       "events_s": {
-        "partition": 4.409,
+        "partition": 4.413,
         "victim_before_crash": {
-          "max_rss_bytes": 40763392,
+          "max_rss_bytes": 38502400,
           "unsent": {
             "link_down": 8,
             "outbox_full": 0,
             "link_failed": 0
           },
-          "logged": 9037
+          "logged": 9035
         },
-        "kill": 6.687,
-        "restart_to_ready_s": 0.438,
-        "restart": 9.14
+        "kill": 6.693,
+        "restart_to_ready_s": 0.498,
+        "restart": 9.309
       },
-      "accepted_ops": 26558,
+      "accepted_ops": 26548,
       "accepted_by_origin": {
-        "E#1794915104465": 126,
-        "C#1794915104461": 126,
-        "D#1794915104463": 64,
-        "B#1794915104460": 126,
+        "D#1794934566630": 64,
+        "B#1794934566620": 124,
+        "C#1794934566625": 123,
+        "E#1794934566627": 124,
         "trace#1": 26078,
-        "D#1794915113348": 38
+        "D#1794934577667": 35
       },
       "trace_ops": 26078,
-      "bot_ops": 480,
+      "bot_ops": 470,
       "bots_refused": 0,
       "faults": {
         "partition": [
@@ -86,7 +87,7 @@
         ],
         "crashed": "D"
       },
-      "text_length": 21760,
+      "text_length": 21750,
       "traffic": {
         "hello": {
           "received": [
@@ -102,46 +103,46 @@
             360
           ]
         },
-        "ops": {
-          "received": [
-            2621,
-            26848112
-          ],
-          "forwarded": [
-            1725,
-            18930903
-          ],
-          "dropped": [
-            896,
-            7917209
-          ]
-        },
         "sync": {
           "received": [
-            315,
-            44100
+            289,
+            40460
           ],
           "forwarded": [
-            220,
-            30800
+            196,
+            27440
           ],
           "dropped": [
-            95,
-            13300
+            93,
+            13020
           ]
         },
         "vv": {
           "received": [
-            837,
-            180794
+            811,
+            170291
           ],
           "forwarded": [
-            742,
-            160765
+            718,
+            150722
           ],
           "dropped": [
-            95,
-            20029
+            93,
+            19569
+          ]
+        },
+        "ops": {
+          "received": [
+            2608,
+            27016232
+          ],
+          "forwarded": [
+            1731,
+            19104526
+          ],
+          "dropped": [
+            877,
+            7911706
           ]
         }
       },
@@ -161,28 +162,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              141,
-              4691455
-            ],
-            "forwarded": [
-              141,
-              4691455
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
           "sync": {
             "received": [
-              17,
-              2380
+              16,
+              2240
             ],
             "forwarded": [
-              17,
-              2380
+              16,
+              2240
             ],
             "dropped": [
               0,
@@ -192,11 +179,25 @@
           "vv": {
             "received": [
               17,
-              3559
+              3294
             ],
             "forwarded": [
               17,
-              3559
+              3294
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              144,
+              4830895
+            ],
+            "forwarded": [
+              144,
+              4830895
             ],
             "dropped": [
               0,
@@ -219,28 +220,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              222,
-              7462556
-            ],
-            "forwarded": [
-              135,
-              4494393
-            ],
-            "dropped": [
-              87,
-              2968163
-            ]
-          },
           "sync": {
             "received": [
-              17,
-              2380
+              16,
+              2240
             ],
             "forwarded": [
-              8,
-              1120
+              7,
+              980
             ],
             "dropped": [
               9,
@@ -249,16 +236,30 @@
           },
           "vv": {
             "received": [
-              18,
-              3790
+              16,
+              3063
             ],
             "forwarded": [
-              9,
-              1942
+              7,
+              1215
             ],
             "dropped": [
               9,
               1848
+            ]
+          },
+          "ops": {
+            "received": [
+              223,
+              7462406
+            ],
+            "forwarded": [
+              136,
+              4494243
+            ],
+            "dropped": [
+              87,
+              2968163
             ]
           }
         },
@@ -277,28 +278,14 @@
               90
             ]
           },
-          "ops": {
-            "received": [
-              187,
-              6287967
-            ],
-            "forwarded": [
-              134,
-              4494106
-            ],
-            "dropped": [
-              53,
-              1793861
-            ]
-          },
           "sync": {
             "received": [
-              13,
-              1820
+              12,
+              1680
             ],
             "forwarded": [
-              8,
-              1120
+              7,
+              980
             ],
             "dropped": [
               5,
@@ -307,16 +294,30 @@
           },
           "vv": {
             "received": [
-              13,
-              2739
+              12,
+              2243
             ],
             "forwarded": [
-              8,
-              1711
+              7,
+              1215
             ],
             "dropped": [
               5,
               1028
+            ]
+          },
+          "ops": {
+            "received": [
+              188,
+              6287445
+            ],
+            "forwarded": [
+              135,
+              4493584
+            ],
+            "dropped": [
+              53,
+              1793861
             ]
           }
         },
@@ -335,28 +336,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              223,
-              7462654
-            ],
-            "forwarded": [
-              136,
-              4494491
-            ],
-            "dropped": [
-              87,
-              2968163
-            ]
-          },
           "sync": {
             "received": [
-              17,
-              2380
+              16,
+              2240
             ],
             "forwarded": [
-              8,
-              1120
+              7,
+              980
             ],
             "dropped": [
               9,
@@ -365,16 +352,30 @@
           },
           "vv": {
             "received": [
-              17,
-              3559
+              16,
+              3063
             ],
             "forwarded": [
-              8,
-              1711
+              7,
+              1215
             ],
             "dropped": [
               9,
               1848
+            ]
+          },
+          "ops": {
+            "received": [
+              224,
+              7462703
+            ],
+            "forwarded": [
+              137,
+              4494540
+            ],
+            "dropped": [
+              87,
+              2968163
             ]
           }
         },
@@ -395,12 +396,12 @@
           },
           "ops": {
             "received": [
-              127,
-              35300
+              128,
+              75145
             ],
             "forwarded": [
-              127,
-              35300
+              128,
+              75145
             ],
             "dropped": [
               0,
@@ -409,12 +410,12 @@
           },
           "vv": {
             "received": [
-              147,
-              30142
+              144,
+              29449
             ],
             "forwarded": [
-              147,
-              30142
+              144,
+              29449
             ],
             "dropped": [
               0,
@@ -423,12 +424,12 @@
           },
           "sync": {
             "received": [
-              17,
-              2380
+              14,
+              1960
             ],
             "forwarded": [
-              17,
-              2380
+              14,
+              1960
             ],
             "dropped": [
               0,
@@ -451,28 +452,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              127,
-              70556
-            ],
-            "forwarded": [
-              44,
-              47508
-            ],
-            "dropped": [
-              83,
-              23048
-            ]
-          },
           "sync": {
             "received": [
-              17,
-              2380
+              16,
+              2240
             ],
             "forwarded": [
-              8,
-              1120
+              7,
+              980
             ],
             "dropped": [
               9,
@@ -481,16 +468,30 @@
           },
           "vv": {
             "received": [
-              17,
-              3559
+              16,
+              3061
             ],
             "forwarded": [
-              8,
-              1711
+              7,
+              1213
             ],
             "dropped": [
               9,
               1848
+            ]
+          },
+          "ops": {
+            "received": [
+              126,
+              70343
+            ],
+            "forwarded": [
+              45,
+              47920
+            ],
+            "dropped": [
+              81,
+              22423
             ]
           }
         },
@@ -511,26 +512,26 @@
           },
           "ops": {
             "received": [
-              97,
-              62146
+              95,
+              61562
             ],
             "forwarded": [
               44,
-              47508
+              47443
             ],
             "dropped": [
-              53,
-              14638
+              51,
+              14119
             ]
           },
           "sync": {
             "received": [
-              14,
-              1960
+              11,
+              1540
             ],
             "forwarded": [
-              8,
-              1120
+              5,
+              700
             ],
             "dropped": [
               6,
@@ -539,12 +540,12 @@
           },
           "vv": {
             "received": [
-              15,
-              3175
+              12,
+              2483
             ],
             "forwarded": [
-              9,
-              1942
+              6,
+              1250
             ],
             "dropped": [
               6,
@@ -569,26 +570,26 @@
           },
           "ops": {
             "received": [
-              127,
-              70556
+              126,
+              70154
             ],
             "forwarded": [
-              44,
-              47508
+              45,
+              47731
             ],
             "dropped": [
-              83,
-              23048
+              81,
+              22423
             ]
           },
           "sync": {
             "received": [
-              17,
-              2380
+              14,
+              1960
             ],
             "forwarded": [
-              8,
-              1120
+              5,
+              700
             ],
             "dropped": [
               9,
@@ -597,12 +598,12 @@
           },
           "vv": {
             "received": [
-              17,
-              3559
+              14,
+              2867
             ],
             "forwarded": [
-              8,
-              1711
+              5,
+              1019
             ],
             "dropped": [
               9,
@@ -625,46 +626,46 @@
               0
             ]
           },
-          "ops": {
+          "sync": {
             "received": [
-              128,
-              76857
+              16,
+              2240
             ],
             "forwarded": [
-              45,
-              53458
+              7,
+              980
             ],
             "dropped": [
-              83,
-              23399
+              9,
+              1260
             ]
           },
           "vv": {
             "received": [
-              147,
-              32459
+              146,
+              31962
             ],
             "forwarded": [
-              138,
-              30526
+              137,
+              30029
             ],
             "dropped": [
               9,
               1933
             ]
           },
-          "sync": {
+          "ops": {
             "received": [
-              17,
-              2380
+              126,
+              71641
             ],
             "forwarded": [
-              8,
-              1120
+              45,
+              48821
             ],
             "dropped": [
-              9,
-              1260
+              81,
+              22820
             ]
           }
         },
@@ -683,28 +684,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              127,
-              71936
-            ],
-            "forwarded": [
-              44,
-              48537
-            ],
-            "dropped": [
-              83,
-              23399
-            ]
-          },
           "sync": {
             "received": [
-              17,
-              2380
+              16,
+              2240
             ],
             "forwarded": [
-              8,
-              1120
+              7,
+              980
             ],
             "dropped": [
               9,
@@ -713,16 +700,30 @@
           },
           "vv": {
             "received": [
-              17,
-              3667
+              16,
+              3170
             ],
             "forwarded": [
-              8,
-              1734
+              7,
+              1237
             ],
             "dropped": [
               9,
               1933
+            ]
+          },
+          "ops": {
+            "received": [
+              126,
+              71643
+            ],
+            "forwarded": [
+              45,
+              48823
+            ],
+            "dropped": [
+              81,
+              22820
             ]
           }
         },
@@ -741,28 +742,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              98,
-              74404
-            ],
-            "forwarded": [
-              98,
-              74404
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
           "sync": {
             "received": [
-              14,
-              1960
+              13,
+              1820
             ],
             "forwarded": [
-              14,
-              1960
+              13,
+              1820
             ],
             "dropped": [
               0,
@@ -771,12 +758,26 @@
           },
           "vv": {
             "received": [
-              14,
-              3055
+              13,
+              2558
             ],
             "forwarded": [
-              14,
-              3055
+              13,
+              2558
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              94,
+              38471
+            ],
+            "forwarded": [
+              94,
+              38471
             ],
             "dropped": [
               0,
@@ -799,28 +800,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              126,
-              35344
-            ],
-            "forwarded": [
-              126,
-              35344
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
           "sync": {
             "received": [
-              17,
-              2380
+              16,
+              2240
             ],
             "forwarded": [
-              17,
-              2380
+              16,
+              2240
             ],
             "dropped": [
               0,
@@ -829,12 +816,26 @@
           },
           "vv": {
             "received": [
-              17,
-              3667
+              16,
+              3170
             ],
             "forwarded": [
-              17,
-              3667
+              16,
+              3170
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              125,
+              35055
+            ],
+            "forwarded": [
+              125,
+              35055
             ],
             "dropped": [
               0,
@@ -857,46 +858,46 @@
               90
             ]
           },
-          "ops": {
-            "received": [
-              103,
-              65070
-            ],
-            "forwarded": [
-              44,
-              48652
-            ],
-            "dropped": [
-              59,
-              16418
-            ]
-          },
-          "vv": {
-            "received": [
-              144,
-              31848
-            ],
-            "forwarded": [
-              138,
-              30526
-            ],
-            "dropped": [
-              6,
-              1322
-            ]
-          },
           "sync": {
             "received": [
-              14,
-              1960
+              13,
+              1820
             ],
             "forwarded": [
               8,
               1120
             ],
             "dropped": [
-              6,
-              840
+              5,
+              700
+            ]
+          },
+          "vv": {
+            "received": [
+              143,
+              31354
+            ],
+            "forwarded": [
+              138,
+              30262
+            ],
+            "dropped": [
+              5,
+              1092
+            ]
+          },
+          "ops": {
+            "received": [
+              102,
+              64782
+            ],
+            "forwarded": [
+              46,
+              49218
+            ],
+            "dropped": [
+              56,
+              15564
             ]
           }
         },
@@ -915,46 +916,46 @@
               90
             ]
           },
-          "ops": {
-            "received": [
-              104,
-              69991
-            ],
-            "forwarded": [
-              45,
-              53573
-            ],
-            "dropped": [
-              59,
-              16418
-            ]
-          },
           "sync": {
             "received": [
-              14,
-              1960
+              13,
+              1820
             ],
             "forwarded": [
               8,
               1120
             ],
             "dropped": [
-              6,
-              840
+              5,
+              700
             ]
           },
           "vv": {
             "received": [
-              14,
-              3056
+              13,
+              2562
             ],
             "forwarded": [
               8,
-              1734
+              1470
             ],
             "dropped": [
-              6,
-              1322
+              5,
+              1092
+            ]
+          },
+          "ops": {
+            "received": [
+              102,
+              68081
+            ],
+            "forwarded": [
+              46,
+              52517
+            ],
+            "dropped": [
+              56,
+              15564
             ]
           }
         },
@@ -973,28 +974,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              102,
-              28478
-            ],
-            "forwarded": [
-              102,
-              28478
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
           "sync": {
             "received": [
-              14,
-              1960
+              13,
+              1820
             ],
             "forwarded": [
-              14,
-              1960
+              13,
+              1820
             ],
             "dropped": [
               0,
@@ -1003,12 +990,26 @@
           },
           "vv": {
             "received": [
-              14,
-              3056
+              13,
+              2562
             ],
             "forwarded": [
-              14,
-              3056
+              13,
+              2562
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              102,
+              63869
+            ],
+            "forwarded": [
+              102,
+              63869
             ],
             "dropped": [
               0,
@@ -1031,28 +1032,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              102,
-              28478
-            ],
-            "forwarded": [
-              102,
-              28478
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
           "sync": {
             "received": [
-              14,
-              1960
+              13,
+              1820
             ],
             "forwarded": [
-              14,
-              1960
+              13,
+              1820
             ],
             "dropped": [
               0,
@@ -1061,12 +1048,26 @@
           },
           "vv": {
             "received": [
-              14,
-              3056
+              13,
+              2562
             ],
             "forwarded": [
-              14,
-              3056
+              13,
+              2562
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              101,
+              63376
+            ],
+            "forwarded": [
+              101,
+              63376
             ],
             "dropped": [
               0,
@@ -1089,46 +1090,46 @@
               0
             ]
           },
-          "ops": {
+          "sync": {
             "received": [
-              127,
-              72053
+              16,
+              2240
             ],
             "forwarded": [
-              44,
-              48726
+              7,
+              980
             ],
             "dropped": [
-              83,
-              23327
+              9,
+              1260
             ]
           },
           "vv": {
             "received": [
-              147,
-              32459
+              146,
+              31964
             ],
             "forwarded": [
-              138,
-              30526
+              137,
+              30031
             ],
             "dropped": [
               9,
               1933
             ]
           },
-          "sync": {
+          "ops": {
             "received": [
-              17,
-              2380
+              127,
+              72051
             ],
             "forwarded": [
-              8,
-              1120
+              46,
+              49310
             ],
             "dropped": [
-              9,
-              1260
+              81,
+              22741
             ]
           }
         },
@@ -1147,28 +1148,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              127,
-              72053
-            ],
-            "forwarded": [
-              44,
-              48726
-            ],
-            "dropped": [
-              83,
-              23327
-            ]
-          },
           "sync": {
             "received": [
-              17,
-              2380
+              16,
+              2240
             ],
             "forwarded": [
-              8,
-              1120
+              7,
+              980
             ],
             "dropped": [
               9,
@@ -1177,16 +1164,30 @@
           },
           "vv": {
             "received": [
-              17,
-              3667
+              16,
+              3172
             ],
             "forwarded": [
-              8,
-              1734
+              7,
+              1239
             ],
             "dropped": [
               9,
               1933
+            ]
+          },
+          "ops": {
+            "received": [
+              127,
+              72053
+            ],
+            "forwarded": [
+              46,
+              49312
+            ],
+            "dropped": [
+              81,
+              22741
             ]
           }
         },
@@ -1205,28 +1206,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              128,
-              36038
-            ],
-            "forwarded": [
-              128,
-              36038
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
           "sync": {
             "received": [
-              17,
-              2380
+              16,
+              2240
             ],
             "forwarded": [
-              17,
-              2380
+              16,
+              2240
             ],
             "dropped": [
               0,
@@ -1235,12 +1222,26 @@
           },
           "vv": {
             "received": [
-              17,
-              3667
+              16,
+              3172
             ],
             "forwarded": [
-              17,
-              3667
+              16,
+              3172
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              126,
+              35670
+            ],
+            "forwarded": [
+              126,
+              35670
             ],
             "dropped": [
               0,
@@ -1263,28 +1264,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              98,
-              74220
-            ],
-            "forwarded": [
-              98,
-              74220
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
           "sync": {
             "received": [
-              14,
-              1960
+              13,
+              1820
             ],
             "forwarded": [
-              14,
-              1960
+              13,
+              1820
             ],
             "dropped": [
               0,
@@ -1293,85 +1280,99 @@
           },
           "vv": {
             "received": [
-              14,
-              3055
+              13,
+              2560
             ],
             "forwarded": [
-              14,
-              3055
+              13,
+              2560
             ],
             "dropped": [
               0,
               0
             ]
+          },
+          "ops": {
+            "received": [
+              96,
+              38887
+            ],
+            "forwarded": [
+              95,
+              38583
+            ],
+            "dropped": [
+              1,
+              304
+            ]
           }
         }
       },
       "proxy_lag_ms": {
-        "last": 1.1,
-        "max": 7.5
+        "last": 0.2,
+        "max": 13.2
       },
       "trace_sha256": "a385143a43b59eb9a0fcc9f5a0807f39c070db8cde8f2885a43d0225b3732f46",
       "replicas": {
         "A": {
-          "max_rss_bytes": 91455488,
-          "nodes": 24157,
+          "max_rss_bytes": 69844992,
+          "nodes": 24147,
           "tombstones": 2397,
-          "logged": 26558,
+          "logged": 26548,
+          "unsent": {
+            "link_down": 45,
+            "outbox_full": 0,
+            "link_failed": 5
+          },
+          "rss_bytes": 69435392
+        },
+        "B": {
+          "max_rss_bytes": 69091328,
+          "nodes": 24147,
+          "tombstones": 2397,
+          "logged": 26548,
           "unsent": {
             "link_down": 47,
             "outbox_full": 0,
-            "link_failed": 3
+            "link_failed": 9
           },
-          "rss_bytes": 76251136
-        },
-        "B": {
-          "max_rss_bytes": 90832896,
-          "nodes": 24157,
-          "tombstones": 2397,
-          "logged": 26558,
-          "unsent": {
-            "link_down": 41,
-            "outbox_full": 0,
-            "link_failed": 3
-          },
-          "rss_bytes": 75350016
+          "rss_bytes": 64339968
         },
         "C": {
-          "max_rss_bytes": 90390528,
-          "nodes": 24157,
+          "max_rss_bytes": 71221248,
+          "nodes": 24147,
           "tombstones": 2397,
-          "logged": 26558,
+          "logged": 26548,
           "unsent": {
-            "link_down": 41,
+            "link_down": 42,
             "outbox_full": 0,
-            "link_failed": 3
+            "link_failed": 2
           },
-          "rss_bytes": 78610432
+          "rss_bytes": 71221248
         },
         "D": {
-          "max_rss_bytes": 96534528,
-          "nodes": 24157,
+          "max_rss_bytes": 76152832,
+          "nodes": 24147,
           "tombstones": 2397,
-          "logged": 26558,
+          "logged": 26548,
           "unsent": {
             "link_down": 8,
             "outbox_full": 0,
             "link_failed": 0
           },
-          "rss_bytes": 87638016
+          "rss_bytes": 76152832
         },
         "E": {
-          "max_rss_bytes": 90898432,
-          "nodes": 24157,
+          "max_rss_bytes": 72581120,
+          "nodes": 24147,
           "tombstones": 2397,
-          "logged": 26558,
+          "logged": 26548,
           "unsent": {
             "link_down": 41,
             "outbox_full": 0,
             "link_failed": 3
           },
-          "rss_bytes": 79265792
+          "rss_bytes": 72581120
         }
       }
     },
@@ -1379,40 +1380,40 @@
       "ok": true,
       "problems": [],
       "seed": 2,
-      "load_seconds": 13.106,
-      "convergence_s": 1.84,
-      "heal_request_s": 0.0017,
+      "load_seconds": 15.386,
+      "convergence_s": 2.468,
+      "heal_request_s": 0.0024,
       "poll_sleep_s": 0.05,
-      "poll_round_s": 0.0594,
-      "polls": 31,
+      "poll_round_s": 0.0686,
+      "polls": 36,
       "strict_check": true,
       "lost_replies": 0,
       "events_s": {
-        "partition": 4.409,
+        "partition": 6.723,
         "victim_before_crash": {
-          "max_rss_bytes": 42532864,
+          "max_rss_bytes": 29835264,
           "unsent": {
             "link_down": 8,
             "outbox_full": 0,
             "link_failed": 0
           },
-          "logged": 9035
+          "logged": 8988
         },
-        "kill": 6.683,
-        "restart_to_ready_s": 0.441,
-        "restart": 9.146
+        "kill": 8.962,
+        "restart_to_ready_s": 0.549,
+        "restart": 11.633
       },
-      "accepted_ops": 26558,
+      "accepted_ops": 26506,
       "accepted_by_origin": {
-        "D#1794915123516": 64,
-        "B#1794915123514": 126,
-        "E#1794915123521": 126,
-        "C#1794915123517": 126,
+        "D#1794934589165": 53,
+        "C#1794934589143": 113,
+        "B#1794934589147": 116,
+        "E#1794934589174": 110,
         "trace#1": 26078,
-        "D#1794915132389": 38
+        "D#1794934602850": 36
       },
       "trace_ops": 26078,
-      "bot_ops": 480,
+      "bot_ops": 428,
       "bots_refused": 0,
       "faults": {
         "partition": [
@@ -1428,1349 +1429,7 @@
         ],
         "crashed": "D"
       },
-      "text_length": 21765,
-      "traffic": {
-        "hello": {
-          "received": [
-            28,
-            2520
-          ],
-          "forwarded": [
-            24,
-            2160
-          ],
-          "dropped": [
-            4,
-            360
-          ]
-        },
-        "ops": {
-          "received": [
-            2630,
-            26891771
-          ],
-          "forwarded": [
-            1734,
-            18974571
-          ],
-          "dropped": [
-            896,
-            7917200
-          ]
-        },
-        "sync": {
-          "received": [
-            315,
-            44100
-          ],
-          "forwarded": [
-            222,
-            31080
-          ],
-          "dropped": [
-            93,
-            13020
-          ]
-        },
-        "vv": {
-          "received": [
-            837,
-            180858
-          ],
-          "forwarded": [
-            744,
-            161287
-          ],
-          "dropped": [
-            93,
-            19571
-          ]
-        }
-      },
-      "traffic_per_link": {
-        "A>B": {
-          "hello": {
-            "received": [
-              1,
-              90
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              142,
-              4727257
-            ],
-            "forwarded": [
-              142,
-              4727257
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "sync": {
-            "received": [
-              17,
-              2380
-            ],
-            "forwarded": [
-              17,
-              2380
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "vv": {
-            "received": [
-              17,
-              3560
-            ],
-            "forwarded": [
-              17,
-              3560
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          }
-        },
-        "A>C": {
-          "hello": {
-            "received": [
-              1,
-              90
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              222,
-              7461894
-            ],
-            "forwarded": [
-              135,
-              4493731
-            ],
-            "dropped": [
-              87,
-              2968163
-            ]
-          },
-          "sync": {
-            "received": [
-              17,
-              2380
-            ],
-            "forwarded": [
-              8,
-              1120
-            ],
-            "dropped": [
-              9,
-              1260
-            ]
-          },
-          "vv": {
-            "received": [
-              18,
-              3791
-            ],
-            "forwarded": [
-              9,
-              1943
-            ],
-            "dropped": [
-              9,
-              1848
-            ]
-          }
-        },
-        "A>D": {
-          "hello": {
-            "received": [
-              2,
-              180
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              1,
-              90
-            ]
-          },
-          "ops": {
-            "received": [
-              187,
-              6287875
-            ],
-            "forwarded": [
-              134,
-              4494014
-            ],
-            "dropped": [
-              53,
-              1793861
-            ]
-          },
-          "sync": {
-            "received": [
-              13,
-              1820
-            ],
-            "forwarded": [
-              8,
-              1120
-            ],
-            "dropped": [
-              5,
-              700
-            ]
-          },
-          "vv": {
-            "received": [
-              13,
-              2740
-            ],
-            "forwarded": [
-              8,
-              1712
-            ],
-            "dropped": [
-              5,
-              1028
-            ]
-          }
-        },
-        "A>E": {
-          "hello": {
-            "received": [
-              1,
-              90
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              222,
-              7463031
-            ],
-            "forwarded": [
-              135,
-              4494868
-            ],
-            "dropped": [
-              87,
-              2968163
-            ]
-          },
-          "sync": {
-            "received": [
-              17,
-              2380
-            ],
-            "forwarded": [
-              8,
-              1120
-            ],
-            "dropped": [
-              9,
-              1260
-            ]
-          },
-          "vv": {
-            "received": [
-              17,
-              3560
-            ],
-            "forwarded": [
-              8,
-              1712
-            ],
-            "dropped": [
-              9,
-              1848
-            ]
-          }
-        },
-        "B>A": {
-          "hello": {
-            "received": [
-              1,
-              90
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              128,
-              36142
-            ],
-            "forwarded": [
-              128,
-              36142
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "vv": {
-            "received": [
-              147,
-              30143
-            ],
-            "forwarded": [
-              147,
-              30143
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "sync": {
-            "received": [
-              17,
-              2380
-            ],
-            "forwarded": [
-              17,
-              2380
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          }
-        },
-        "B>C": {
-          "hello": {
-            "received": [
-              1,
-              90
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              127,
-              70818
-            ],
-            "forwarded": [
-              44,
-              47682
-            ],
-            "dropped": [
-              83,
-              23136
-            ]
-          },
-          "sync": {
-            "received": [
-              17,
-              2380
-            ],
-            "forwarded": [
-              8,
-              1120
-            ],
-            "dropped": [
-              9,
-              1260
-            ]
-          },
-          "vv": {
-            "received": [
-              17,
-              3560
-            ],
-            "forwarded": [
-              8,
-              1712
-            ],
-            "dropped": [
-              9,
-              1848
-            ]
-          }
-        },
-        "B>D": {
-          "hello": {
-            "received": [
-              2,
-              180
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              1,
-              90
-            ]
-          },
-          "ops": {
-            "received": [
-              97,
-              62201
-            ],
-            "forwarded": [
-              44,
-              47682
-            ],
-            "dropped": [
-              53,
-              14519
-            ]
-          },
-          "sync": {
-            "received": [
-              14,
-              1960
-            ],
-            "forwarded": [
-              8,
-              1120
-            ],
-            "dropped": [
-              6,
-              840
-            ]
-          },
-          "vv": {
-            "received": [
-              15,
-              3176
-            ],
-            "forwarded": [
-              9,
-              1943
-            ],
-            "dropped": [
-              6,
-              1233
-            ]
-          }
-        },
-        "B>E": {
-          "hello": {
-            "received": [
-              1,
-              90
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              127,
-              70818
-            ],
-            "forwarded": [
-              44,
-              47682
-            ],
-            "dropped": [
-              83,
-              23136
-            ]
-          },
-          "sync": {
-            "received": [
-              17,
-              2380
-            ],
-            "forwarded": [
-              8,
-              1120
-            ],
-            "dropped": [
-              9,
-              1260
-            ]
-          },
-          "vv": {
-            "received": [
-              17,
-              3560
-            ],
-            "forwarded": [
-              8,
-              1712
-            ],
-            "dropped": [
-              9,
-              1848
-            ]
-          }
-        },
-        "C>A": {
-          "hello": {
-            "received": [
-              1,
-              90
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              129,
-              77745
-            ],
-            "forwarded": [
-              46,
-              54288
-            ],
-            "dropped": [
-              83,
-              23457
-            ]
-          },
-          "vv": {
-            "received": [
-              147,
-              32463
-            ],
-            "forwarded": [
-              138,
-              30530
-            ],
-            "dropped": [
-              9,
-              1933
-            ]
-          },
-          "sync": {
-            "received": [
-              17,
-              2380
-            ],
-            "forwarded": [
-              8,
-              1120
-            ],
-            "dropped": [
-              9,
-              1260
-            ]
-          }
-        },
-        "C>B": {
-          "hello": {
-            "received": [
-              1,
-              90
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              128,
-              72915
-            ],
-            "forwarded": [
-              45,
-              49458
-            ],
-            "dropped": [
-              83,
-              23457
-            ]
-          },
-          "sync": {
-            "received": [
-              17,
-              2380
-            ],
-            "forwarded": [
-              8,
-              1120
-            ],
-            "dropped": [
-              9,
-              1260
-            ]
-          },
-          "vv": {
-            "received": [
-              17,
-              3671
-            ],
-            "forwarded": [
-              8,
-              1738
-            ],
-            "dropped": [
-              9,
-              1933
-            ]
-          }
-        },
-        "C>D": {
-          "hello": {
-            "received": [
-              2,
-              180
-            ],
-            "forwarded": [
-              2,
-              180
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              97,
-              39476
-            ],
-            "forwarded": [
-              97,
-              39476
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "sync": {
-            "received": [
-              14,
-              1960
-            ],
-            "forwarded": [
-              14,
-              1960
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "vv": {
-            "received": [
-              14,
-              3059
-            ],
-            "forwarded": [
-              14,
-              3059
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          }
-        },
-        "C>E": {
-          "hello": {
-            "received": [
-              1,
-              90
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              127,
-              35886
-            ],
-            "forwarded": [
-              127,
-              35886
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "sync": {
-            "received": [
-              17,
-              2380
-            ],
-            "forwarded": [
-              17,
-              2380
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "vv": {
-            "received": [
-              17,
-              3671
-            ],
-            "forwarded": [
-              17,
-              3671
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          }
-        },
-        "D>A": {
-          "hello": {
-            "received": [
-              2,
-              180
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              1,
-              90
-            ]
-          },
-          "ops": {
-            "received": [
-              104,
-              65862
-            ],
-            "forwarded": [
-              45,
-              49384
-            ],
-            "dropped": [
-              59,
-              16478
-            ]
-          },
-          "vv": {
-            "received": [
-              144,
-              31854
-            ],
-            "forwarded": [
-              139,
-              30761
-            ],
-            "dropped": [
-              5,
-              1093
-            ]
-          },
-          "sync": {
-            "received": [
-              14,
-              1960
-            ],
-            "forwarded": [
-              9,
-              1260
-            ],
-            "dropped": [
-              5,
-              700
-            ]
-          }
-        },
-        "D>B": {
-          "hello": {
-            "received": [
-              2,
-              180
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              1,
-              90
-            ]
-          },
-          "ops": {
-            "received": [
-              105,
-              70692
-            ],
-            "forwarded": [
-              46,
-              54214
-            ],
-            "dropped": [
-              59,
-              16478
-            ]
-          },
-          "sync": {
-            "received": [
-              14,
-              1960
-            ],
-            "forwarded": [
-              9,
-              1260
-            ],
-            "dropped": [
-              5,
-              700
-            ]
-          },
-          "vv": {
-            "received": [
-              14,
-              3062
-            ],
-            "forwarded": [
-              9,
-              1969
-            ],
-            "dropped": [
-              5,
-              1093
-            ]
-          }
-        },
-        "D>C": {
-          "hello": {
-            "received": [
-              2,
-              180
-            ],
-            "forwarded": [
-              2,
-              180
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              104,
-              64465
-            ],
-            "forwarded": [
-              104,
-              64465
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "sync": {
-            "received": [
-              14,
-              1960
-            ],
-            "forwarded": [
-              14,
-              1960
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "vv": {
-            "received": [
-              14,
-              3062
-            ],
-            "forwarded": [
-              14,
-              3062
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          }
-        },
-        "D>E": {
-          "hello": {
-            "received": [
-              2,
-              180
-            ],
-            "forwarded": [
-              2,
-              180
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              104,
-              64466
-            ],
-            "forwarded": [
-              104,
-              64466
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "sync": {
-            "received": [
-              14,
-              1960
-            ],
-            "forwarded": [
-              14,
-              1960
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "vv": {
-            "received": [
-              14,
-              3062
-            ],
-            "forwarded": [
-              14,
-              3062
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          }
-        },
-        "E>A": {
-          "hello": {
-            "received": [
-              1,
-              90
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              128,
-              72620
-            ],
-            "forwarded": [
-              45,
-              49444
-            ],
-            "dropped": [
-              83,
-              23176
-            ]
-          },
-          "vv": {
-            "received": [
-              147,
-              32463
-            ],
-            "forwarded": [
-              138,
-              30530
-            ],
-            "dropped": [
-              9,
-              1933
-            ]
-          },
-          "sync": {
-            "received": [
-              17,
-              2380
-            ],
-            "forwarded": [
-              8,
-              1120
-            ],
-            "dropped": [
-              9,
-              1260
-            ]
-          }
-        },
-        "E>B": {
-          "hello": {
-            "received": [
-              1,
-              90
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              128,
-              72620
-            ],
-            "forwarded": [
-              45,
-              49444
-            ],
-            "dropped": [
-              83,
-              23176
-            ]
-          },
-          "sync": {
-            "received": [
-              17,
-              2380
-            ],
-            "forwarded": [
-              8,
-              1120
-            ],
-            "dropped": [
-              9,
-              1260
-            ]
-          },
-          "vv": {
-            "received": [
-              17,
-              3671
-            ],
-            "forwarded": [
-              8,
-              1738
-            ],
-            "dropped": [
-              9,
-              1933
-            ]
-          }
-        },
-        "E>C": {
-          "hello": {
-            "received": [
-              1,
-              90
-            ],
-            "forwarded": [
-              1,
-              90
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              127,
-              35590
-            ],
-            "forwarded": [
-              127,
-              35590
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "sync": {
-            "received": [
-              17,
-              2380
-            ],
-            "forwarded": [
-              17,
-              2380
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "vv": {
-            "received": [
-              17,
-              3671
-            ],
-            "forwarded": [
-              17,
-              3671
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          }
-        },
-        "E>D": {
-          "hello": {
-            "received": [
-              2,
-              180
-            ],
-            "forwarded": [
-              2,
-              180
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              97,
-              39398
-            ],
-            "forwarded": [
-              97,
-              39398
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "sync": {
-            "received": [
-              14,
-              1960
-            ],
-            "forwarded": [
-              14,
-              1960
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "vv": {
-            "received": [
-              14,
-              3059
-            ],
-            "forwarded": [
-              14,
-              3059
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          }
-        }
-      },
-      "proxy_lag_ms": {
-        "last": 1.1,
-        "max": 1.2
-      },
-      "trace_sha256": "a385143a43b59eb9a0fcc9f5a0807f39c070db8cde8f2885a43d0225b3732f46",
-      "replicas": {
-        "A": {
-          "max_rss_bytes": 92438528,
-          "nodes": 24160,
-          "tombstones": 2395,
-          "logged": 26558,
-          "unsent": {
-            "link_down": 46,
-            "outbox_full": 0,
-            "link_failed": 4
-          },
-          "rss_bytes": 83378176
-        },
-        "B": {
-          "max_rss_bytes": 90324992,
-          "nodes": 24160,
-          "tombstones": 2395,
-          "logged": 26558,
-          "unsent": {
-            "link_down": 41,
-            "outbox_full": 0,
-            "link_failed": 3
-          },
-          "rss_bytes": 76759040
-        },
-        "C": {
-          "max_rss_bytes": 91291648,
-          "nodes": 24160,
-          "tombstones": 2395,
-          "logged": 26558,
-          "unsent": {
-            "link_down": 41,
-            "outbox_full": 0,
-            "link_failed": 3
-          },
-          "rss_bytes": 83509248
-        },
-        "D": {
-          "max_rss_bytes": 96059392,
-          "nodes": 24160,
-          "tombstones": 2395,
-          "logged": 26558,
-          "unsent": {
-            "link_down": 8,
-            "outbox_full": 0,
-            "link_failed": 0
-          },
-          "rss_bytes": 87670784
-        },
-        "E": {
-          "max_rss_bytes": 89767936,
-          "nodes": 24160,
-          "tombstones": 2395,
-          "logged": 26558,
-          "unsent": {
-            "link_down": 41,
-            "outbox_full": 0,
-            "link_failed": 3
-          },
-          "rss_bytes": 81985536
-        }
-      }
-    },
-    {
-      "ok": true,
-      "problems": [],
-      "seed": 3,
-      "load_seconds": 13.107,
-      "convergence_s": 1.784,
-      "heal_request_s": 0.005,
-      "poll_sleep_s": 0.05,
-      "poll_round_s": 0.0595,
-      "polls": 30,
-      "strict_check": true,
-      "lost_replies": 0,
-      "events_s": {
-        "partition": 4.409,
-        "victim_before_crash": {
-          "max_rss_bytes": 41943040,
-          "unsent": {
-            "link_down": 8,
-            "outbox_full": 0,
-            "link_failed": 0
-          },
-          "logged": 9035
-        },
-        "kill": 6.677,
-        "restart_to_ready_s": 0.487,
-        "restart": 9.188
-      },
-      "accepted_ops": 26558,
-      "accepted_by_origin": {
-        "B#1794915142552": 126,
-        "C#1794915142557": 126,
-        "E#1794915142561": 126,
-        "D#1794915142558": 64,
-        "trace#1": 26078,
-        "D#1794915153453": 38
-      },
-      "trace_ops": 26078,
-      "bot_ops": 480,
-      "bots_refused": 0,
-      "faults": {
-        "partition": [
-          [
-            "A",
-            "B"
-          ],
-          [
-            "C",
-            "D",
-            "E"
-          ]
-        ],
-        "crashed": "D"
-      },
-      "text_length": 21754,
+      "text_length": 21703,
       "traffic": {
         "hello": {
           "received": [
@@ -2788,12 +1447,12 @@
         },
         "sync": {
           "received": [
-            353,
-            49420
+            352,
+            49280
           ],
           "forwarded": [
-            260,
-            36400
+            259,
+            36260
           ],
           "dropped": [
             93,
@@ -2802,30 +1461,30 @@
         },
         "vv": {
           "received": [
-            875,
-            184568
+            874,
+            181008
           ],
           "forwarded": [
-            782,
-            164997
+            781,
+            161462
           ],
           "dropped": [
             93,
-            19571
+            19546
           ]
         },
         "ops": {
           "received": [
-            2619,
-            26811540
+            2660,
+            33046052
           ],
           "forwarded": [
-            1723,
-            18894443
+            1776,
+            25167832
           ],
           "dropped": [
-            896,
-            7917097
+            884,
+            7878220
           ]
         }
       },
@@ -2861,12 +1520,12 @@
           },
           "vv": {
             "received": [
-              19,
-              3757
+              20,
+              3820
             ],
             "forwarded": [
-              19,
-              3757
+              20,
+              3820
             ],
             "dropped": [
               0,
@@ -2875,12 +1534,12 @@
           },
           "ops": {
             "received": [
-              141,
-              4655007
+              183,
+              6167242
             ],
             "forwarded": [
-              141,
-              4655007
+              183,
+              6167242
             ],
             "dropped": [
               0,
@@ -2919,26 +1578,26 @@
           },
           "vv": {
             "received": [
-              20,
-              3988
+              19,
+              3590
             ],
             "forwarded": [
-              11,
-              2140
+              10,
+              1743
             ],
             "dropped": [
               9,
-              1848
+              1847
             ]
           },
           "ops": {
             "received": [
-              137,
-              4515408
+              262,
+              8905265
             ],
             "forwarded": [
-              50,
-              1547245
+              175,
+              5937102
             ],
             "dropped": [
               87,
@@ -2978,29 +1637,29 @@
           "vv": {
             "received": [
               15,
-              2937
+              2770
             ],
             "forwarded": [
               10,
-              1909
+              1743
             ],
             "dropped": [
               5,
-              1028
+              1027
             ]
           },
           "ops": {
             "received": [
-              187,
-              6287692
+              228,
+              7697676
             ],
             "forwarded": [
-              134,
-              4493831
+              176,
+              5938792
             ],
             "dropped": [
-              53,
-              1793861
+              52,
+              1758884
             ]
           }
         },
@@ -3019,28 +1678,14 @@
               0
             ]
           },
-          "ops": {
-            "received": [
-              137,
-              4515143
-            ],
-            "forwarded": [
-              50,
-              1546980
-            ],
-            "dropped": [
-              87,
-              2968163
-            ]
-          },
           "sync": {
             "received": [
-              17,
-              2380
+              19,
+              2660
             ],
             "forwarded": [
-              8,
-              1120
+              10,
+              1400
             ],
             "dropped": [
               9,
@@ -3049,16 +1694,30 @@
           },
           "vv": {
             "received": [
-              17,
-              3563
+              19,
+              3590
             ],
             "forwarded": [
-              8,
-              1715
+              10,
+              1743
             ],
             "dropped": [
               9,
-              1848
+              1847
+            ]
+          },
+          "ops": {
+            "received": [
+              262,
+              8905691
+            ],
+            "forwarded": [
+              175,
+              5937528
+            ],
+            "dropped": [
+              87,
+              2968163
             ]
           }
         },
@@ -3094,11 +1753,11 @@
           "vv": {
             "received": [
               149,
-              30340
+              30173
             ],
             "forwarded": [
               149,
-              30340
+              30173
             ],
             "dropped": [
               0,
@@ -3107,12 +1766,12 @@
           },
           "ops": {
             "received": [
-              126,
-              35102
+              122,
+              74968
             ],
             "forwarded": [
-              126,
-              35102
+              122,
+              74968
             ],
             "dropped": [
               0,
@@ -3151,30 +1810,30 @@
           },
           "vv": {
             "received": [
-              20,
-              3988
+              19,
+              3589
             ],
             "forwarded": [
-              11,
-              2140
+              10,
+              1743
             ],
             "dropped": [
               9,
-              1848
+              1846
             ]
           },
           "ops": {
             "received": [
-              127,
-              70921
+              123,
+              137646
             ],
             "forwarded": [
-              44,
-              47599
+              41,
+              115092
             ],
             "dropped": [
-              83,
-              23322
+              82,
+              22554
             ]
           }
         },
@@ -3209,30 +1868,30 @@
           },
           "vv": {
             "received": [
-              16,
-              3142
+              17,
+              3204
             ],
             "forwarded": [
-              10,
-              1909
+              11,
+              1973
             ],
             "dropped": [
               6,
-              1233
+              1231
             ]
           },
           "ops": {
             "received": [
-              97,
-              62421
+              93,
+              130544
             ],
             "forwarded": [
-              44,
-              47599
+              41,
+              116314
             ],
             "dropped": [
-              53,
-              14822
+              52,
+              14230
             ]
           }
         },
@@ -3268,29 +1927,29 @@
           "vv": {
             "received": [
               19,
-              3757
+              3589
             ],
             "forwarded": [
               10,
-              1909
+              1743
             ],
             "dropped": [
               9,
-              1848
+              1846
             ]
           },
           "ops": {
             "received": [
-              127,
-              70921
+              124,
+              138983
             ],
             "forwarded": [
-              44,
-              47599
+              42,
+              116429
             ],
             "dropped": [
-              83,
-              23322
+              82,
+              22554
             ]
           }
         },
@@ -3325,30 +1984,30 @@
           },
           "vv": {
             "received": [
-              63,
-              12797
+              149,
+              32498
             ],
             "forwarded": [
-              54,
-              10864
+              140,
+              30568
             ],
             "dropped": [
               9,
-              1933
+              1930
             ]
           },
           "ops": {
             "received": [
-              128,
-              76056
+              118,
+              70659
             ],
             "forwarded": [
-              45,
-              53169
+              36,
+              47675
             ],
             "dropped": [
-              83,
-              22887
+              82,
+              22984
             ]
           }
         },
@@ -3384,29 +2043,29 @@
           "vv": {
             "received": [
               19,
-              3865
+              3696
             ],
             "forwarded": [
               10,
-              1932
+              1766
             ],
             "dropped": [
               9,
-              1933
+              1930
             ]
           },
           "ops": {
             "received": [
-              128,
-              76056
+              119,
+              69982
             ],
             "forwarded": [
-              45,
-              53169
+              37,
+              46998
             ],
             "dropped": [
-              83,
-              22887
+              82,
+              22984
             ]
           }
         },
@@ -3441,12 +2100,12 @@
           },
           "vv": {
             "received": [
-              102,
-              23113
+              16,
+              3084
             ],
             "forwarded": [
-              102,
-              23113
+              16,
+              3084
             ],
             "dropped": [
               0,
@@ -3455,12 +2114,12 @@
           },
           "ops": {
             "received": [
-              97,
-              38938
+              90,
+              72344
             ],
             "forwarded": [
-              97,
-              38938
+              90,
+              72344
             ],
             "dropped": [
               0,
@@ -3483,14 +2142,28 @@
               0
             ]
           },
-          "sync": {
+          "ops": {
             "received": [
-              19,
-              2660
+              119,
+              33739
             ],
             "forwarded": [
-              19,
-              2660
+              119,
+              33739
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              17,
+              2380
+            ],
+            "forwarded": [
+              17,
+              2380
             ],
             "dropped": [
               0,
@@ -3499,26 +2172,12 @@
           },
           "vv": {
             "received": [
-              19,
-              3865
+              17,
+              3502
             ],
             "forwarded": [
-              19,
-              3865
-            ],
-            "dropped": [
-              0,
-              0
-            ]
-          },
-          "ops": {
-            "received": [
-              126,
-              34965
-            ],
-            "forwarded": [
-              126,
-              34965
+              17,
+              3502
             ],
             "dropped": [
               0,
@@ -3558,29 +2217,29 @@
           "vv": {
             "received": [
               146,
-              32048
+              31890
             ],
             "forwarded": [
               141,
-              30955
+              30799
             ],
             "dropped": [
               5,
-              1093
+              1091
             ]
           },
           "ops": {
             "received": [
-              103,
-              65276
+              94,
+              64094
             ],
             "forwarded": [
-              44,
-              48715
+              37,
+              48337
             ],
             "dropped": [
-              59,
-              16561
+              57,
+              15757
             ]
           }
         },
@@ -3616,29 +2275,29 @@
           "vv": {
             "received": [
               16,
-              3256
+              3088
             ],
             "forwarded": [
               11,
-              2163
+              1997
             ],
             "dropped": [
               5,
-              1093
+              1091
             ]
           },
           "ops": {
             "received": [
-              103,
-              65276
+              95,
+              66887
             ],
             "forwarded": [
-              44,
-              48715
+              38,
+              51130
             ],
             "dropped": [
-              59,
-              16561
+              57,
+              15757
             ]
           }
         },
@@ -3674,11 +2333,11 @@
           "vv": {
             "received": [
               16,
-              3256
+              3088
             ],
             "forwarded": [
               16,
-              3256
+              3088
             ],
             "dropped": [
               0,
@@ -3687,12 +2346,12 @@
           },
           "ops": {
             "received": [
-              189,
-              3012142
+              96,
+              97715
             ],
             "forwarded": [
-              189,
-              3012142
+              96,
+              97715
             ],
             "dropped": [
               0,
@@ -3732,11 +2391,11 @@
           "vv": {
             "received": [
               16,
-              3256
+              3088
             ],
             "forwarded": [
               16,
-              3256
+              3088
             ],
             "dropped": [
               0,
@@ -3745,12 +2404,12 @@
           },
           "ops": {
             "received": [
-              189,
-              3012142
+              97,
+              97920
             ],
             "forwarded": [
-              189,
-              3012142
+              97,
+              97920
             ],
             "dropped": [
               0,
@@ -3789,30 +2448,30 @@
           },
           "vv": {
             "received": [
-              63,
-              12797
+              149,
+              32499
             ],
             "forwarded": [
-              54,
-              10864
+              140,
+              30569
             ],
             "dropped": [
               9,
-              1933
+              1930
             ]
           },
           "ops": {
             "received": [
-              127,
-              71812
+              115,
+              69412
             ],
             "forwarded": [
-              44,
-              48538
+              33,
+              46317
             ],
             "dropped": [
-              83,
-              23274
+              82,
+              23095
             ]
           }
         },
@@ -3848,29 +2507,29 @@
           "vv": {
             "received": [
               19,
-              3865
+              3696
             ],
             "forwarded": [
               10,
-              1932
+              1766
             ],
             "dropped": [
               9,
-              1933
+              1930
             ]
           },
           "ops": {
             "received": [
-              127,
-              71812
+              116,
+              69501
             ],
             "forwarded": [
-              44,
-              48538
+              34,
+              46406
             ],
             "dropped": [
-              83,
-              23274
+              82,
+              23095
             ]
           }
         },
@@ -3906,11 +2565,11 @@
           "vv": {
             "received": [
               19,
-              3865
+              3696
             ],
             "forwarded": [
               19,
-              3865
+              3696
             ],
             "dropped": [
               0,
@@ -3919,12 +2578,12 @@
           },
           "ops": {
             "received": [
-              126,
-              35244
+              117,
+              104194
             ],
             "forwarded": [
-              126,
-              35244
+              117,
+              104194
             ],
             "dropped": [
               0,
@@ -3949,12 +2608,12 @@
           },
           "sync": {
             "received": [
-              16,
-              2240
+              15,
+              2100
             ],
             "forwarded": [
-              16,
-              2240
+              15,
+              2100
             ],
             "dropped": [
               0,
@@ -3963,12 +2622,12 @@
           },
           "vv": {
             "received": [
-              102,
-              23113
+              15,
+              2858
             ],
             "forwarded": [
-              102,
-              23113
+              15,
+              2858
             ],
             "dropped": [
               0,
@@ -3977,12 +2636,12 @@
           },
           "ops": {
             "received": [
-              97,
-              39206
+              87,
+              71590
             ],
             "forwarded": [
-              97,
-              39206
+              87,
+              71590
             ],
             "dropped": [
               0,
@@ -3992,70 +2651,1412 @@
         }
       },
       "proxy_lag_ms": {
-        "last": 1.1,
-        "max": 2.7
+        "last": 1.0,
+        "max": 185.9
       },
       "trace_sha256": "a385143a43b59eb9a0fcc9f5a0807f39c070db8cde8f2885a43d0225b3732f46",
       "replicas": {
         "A": {
-          "max_rss_bytes": 92340224,
-          "nodes": 24154,
+          "max_rss_bytes": 65732608,
+          "nodes": 24103,
           "tombstones": 2400,
-          "logged": 26558,
+          "logged": 26506,
           "unsent": {
-            "link_down": 48,
+            "link_down": 47,
             "outbox_full": 0,
-            "link_failed": 6
+            "link_failed": 4
           },
-          "rss_bytes": 84361216
+          "rss_bytes": 52903936
         },
         "B": {
-          "max_rss_bytes": 92274688,
-          "nodes": 24154,
+          "max_rss_bytes": 65306624,
+          "nodes": 24103,
           "tombstones": 2400,
-          "logged": 26558,
+          "logged": 26506,
           "unsent": {
             "link_down": 41,
             "outbox_full": 0,
             "link_failed": 3
           },
-          "rss_bytes": 85082112
+          "rss_bytes": 30048256
         },
         "C": {
-          "max_rss_bytes": 90718208,
-          "nodes": 24154,
+          "max_rss_bytes": 72597504,
+          "nodes": 24103,
           "tombstones": 2400,
-          "logged": 26558,
+          "logged": 26506,
           "unsent": {
-            "link_down": 41,
+            "link_down": 43,
             "outbox_full": 0,
-            "link_failed": 3
+            "link_failed": 5
           },
-          "rss_bytes": 83460096
+          "rss_bytes": 72597504
         },
         "D": {
-          "max_rss_bytes": 95059968,
-          "nodes": 24154,
+          "max_rss_bytes": 77070336,
+          "nodes": 24103,
           "tombstones": 2400,
-          "logged": 26558,
+          "logged": 26506,
           "unsent": {
             "link_down": 8,
             "outbox_full": 0,
             "link_failed": 0
           },
-          "rss_bytes": 87818240
+          "rss_bytes": 68567040
         },
         "E": {
-          "max_rss_bytes": 90161152,
-          "nodes": 24154,
+          "max_rss_bytes": 72318976,
+          "nodes": 24103,
           "tombstones": 2400,
-          "logged": 26558,
+          "logged": 26506,
+          "unsent": {
+            "link_down": 42,
+            "outbox_full": 0,
+            "link_failed": 4
+          },
+          "rss_bytes": 72302592
+        }
+      }
+    },
+    {
+      "ok": true,
+      "problems": [],
+      "seed": 3,
+      "load_seconds": 13.11,
+      "convergence_s": 1.805,
+      "heal_request_s": 0.0023,
+      "poll_sleep_s": 0.05,
+      "poll_round_s": 0.0602,
+      "polls": 30,
+      "strict_check": true,
+      "lost_replies": 0,
+      "events_s": {
+        "partition": 4.504,
+        "victim_before_crash": {
+          "max_rss_bytes": 37224448,
+          "unsent": {
+            "link_down": 8,
+            "outbox_full": 0,
+            "link_failed": 0
+          },
+          "logged": 9035
+        },
+        "kill": 6.66,
+        "restart_to_ready_s": 0.439,
+        "restart": 9.243
+      },
+      "accepted_ops": 26555,
+      "accepted_by_origin": {
+        "C#1794934615992": 125,
+        "E#1794934615992": 126,
+        "D#1794934615990": 63,
+        "B#1794934615990": 125,
+        "trace#1": 26078,
+        "D#1794934624958": 38
+      },
+      "trace_ops": 26078,
+      "bot_ops": 477,
+      "bots_refused": 0,
+      "faults": {
+        "partition": [
+          [
+            "A",
+            "B"
+          ],
+          [
+            "C",
+            "D",
+            "E"
+          ]
+        ],
+        "crashed": "D"
+      },
+      "text_length": 21751,
+      "traffic": {
+        "hello": {
+          "received": [
+            28,
+            2520
+          ],
+          "forwarded": [
+            24,
+            2160
+          ],
+          "dropped": [
+            4,
+            360
+          ]
+        },
+        "ops": {
+          "received": [
+            2636,
+            26915227
+          ],
+          "forwarded": [
+            1750,
+            19000871
+          ],
+          "dropped": [
+            886,
+            7914356
+          ]
+        },
+        "sync": {
+          "received": [
+            255,
+            35700
+          ],
+          "forwarded": [
+            162,
+            22680
+          ],
+          "dropped": [
+            93,
+            13020
+          ]
+        },
+        "vv": {
+          "received": [
+            777,
+            166985
+          ],
+          "forwarded": [
+            684,
+            147414
+          ],
+          "dropped": [
+            93,
+            19571
+          ]
+        }
+      },
+      "traffic_per_link": {
+        "A>B": {
+          "hello": {
+            "received": [
+              1,
+              90
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              142,
+              4754002
+            ],
+            "forwarded": [
+              142,
+              4754002
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1960
+            ],
+            "forwarded": [
+              14,
+              1960
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2868
+            ],
+            "forwarded": [
+              14,
+              2868
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "A>C": {
+          "hello": {
+            "received": [
+              1,
+              90
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              223,
+              7462175
+            ],
+            "forwarded": [
+              136,
+              4494012
+            ],
+            "dropped": [
+              87,
+              2968163
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1960
+            ],
+            "forwarded": [
+              5,
+              700
+            ],
+            "dropped": [
+              9,
+              1260
+            ]
+          },
+          "vv": {
+            "received": [
+              15,
+              3099
+            ],
+            "forwarded": [
+              6,
+              1251
+            ],
+            "dropped": [
+              9,
+              1848
+            ]
+          }
+        },
+        "A>D": {
+          "hello": {
+            "received": [
+              2,
+              180
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              1,
+              90
+            ]
+          },
+          "ops": {
+            "received": [
+              188,
+              6288166
+            ],
+            "forwarded": [
+              135,
+              4494305
+            ],
+            "dropped": [
+              53,
+              1793861
+            ]
+          },
+          "sync": {
+            "received": [
+              10,
+              1400
+            ],
+            "forwarded": [
+              5,
+              700
+            ],
+            "dropped": [
+              5,
+              700
+            ]
+          },
+          "vv": {
+            "received": [
+              10,
+              2048
+            ],
+            "forwarded": [
+              5,
+              1020
+            ],
+            "dropped": [
+              5,
+              1028
+            ]
+          }
+        },
+        "A>E": {
+          "hello": {
+            "received": [
+              1,
+              90
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              224,
+              7463232
+            ],
+            "forwarded": [
+              137,
+              4495069
+            ],
+            "dropped": [
+              87,
+              2968163
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1960
+            ],
+            "forwarded": [
+              5,
+              700
+            ],
+            "dropped": [
+              9,
+              1260
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2868
+            ],
+            "forwarded": [
+              5,
+              1020
+            ],
+            "dropped": [
+              9,
+              1848
+            ]
+          }
+        },
+        "B>A": {
+          "hello": {
+            "received": [
+              1,
+              90
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              127,
+              35312
+            ],
+            "forwarded": [
+              127,
+              35312
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              144,
+              29450
+            ],
+            "forwarded": [
+              144,
+              29450
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1960
+            ],
+            "forwarded": [
+              14,
+              1960
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "B>C": {
+          "hello": {
+            "received": [
+              1,
+              90
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              128,
+              71097
+            ],
+            "forwarded": [
+              47,
+              48357
+            ],
+            "dropped": [
+              81,
+              22740
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1960
+            ],
+            "forwarded": [
+              5,
+              700
+            ],
+            "dropped": [
+              9,
+              1260
+            ]
+          },
+          "vv": {
+            "received": [
+              15,
+              3099
+            ],
+            "forwarded": [
+              6,
+              1251
+            ],
+            "dropped": [
+              9,
+              1848
+            ]
+          }
+        },
+        "B>D": {
+          "hello": {
+            "received": [
+              2,
+              180
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              1,
+              90
+            ]
+          },
+          "ops": {
+            "received": [
+              98,
+              62602
+            ],
+            "forwarded": [
+              47,
+              48357
+            ],
+            "dropped": [
+              51,
+              14245
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1540
+            ],
+            "forwarded": [
+              5,
+              700
+            ],
+            "dropped": [
+              6,
+              840
+            ]
+          },
+          "vv": {
+            "received": [
+              11,
+              2253
+            ],
+            "forwarded": [
+              5,
+              1020
+            ],
+            "dropped": [
+              6,
+              1233
+            ]
+          }
+        },
+        "B>E": {
+          "hello": {
+            "received": [
+              1,
+              90
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              128,
+              71288
+            ],
+            "forwarded": [
+              47,
+              48548
+            ],
+            "dropped": [
+              81,
+              22740
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1960
+            ],
+            "forwarded": [
+              5,
+              700
+            ],
+            "dropped": [
+              9,
+              1260
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2868
+            ],
+            "forwarded": [
+              5,
+              1020
+            ],
+            "dropped": [
+              9,
+              1848
+            ]
+          }
+        },
+        "C>A": {
+          "hello": {
+            "received": [
+              1,
+              90
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              128,
+              75798
+            ],
+            "forwarded": [
+              46,
+              53151
+            ],
+            "dropped": [
+              82,
+              22647
+            ]
+          },
+          "vv": {
+            "received": [
+              144,
+              31769
+            ],
+            "forwarded": [
+              135,
+              29836
+            ],
+            "dropped": [
+              9,
+              1933
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1960
+            ],
+            "forwarded": [
+              5,
+              700
+            ],
+            "dropped": [
+              9,
+              1260
+            ]
+          }
+        },
+        "C>B": {
+          "hello": {
+            "received": [
+              1,
+              90
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              128,
+              75798
+            ],
+            "forwarded": [
+              46,
+              53151
+            ],
+            "dropped": [
+              82,
+              22647
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1960
+            ],
+            "forwarded": [
+              5,
+              700
+            ],
+            "dropped": [
+              9,
+              1260
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2977
+            ],
+            "forwarded": [
+              5,
+              1044
+            ],
+            "dropped": [
+              9,
+              1933
+            ]
+          }
+        },
+        "C>D": {
+          "hello": {
+            "received": [
+              2,
+              180
+            ],
+            "forwarded": [
+              2,
+              180
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              97,
+              39177
+            ],
+            "forwarded": [
+              97,
+              39177
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1540
+            ],
+            "forwarded": [
+              11,
+              1540
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              11,
+              2365
+            ],
+            "forwarded": [
+              11,
+              2365
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "C>E": {
+          "hello": {
+            "received": [
+              1,
+              90
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              128,
+              35686
+            ],
+            "forwarded": [
+              128,
+              35686
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1960
+            ],
+            "forwarded": [
+              14,
+              1960
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2977
+            ],
+            "forwarded": [
+              14,
+              2977
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "D>A": {
+          "hello": {
+            "received": [
+              2,
+              180
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              1,
+              90
+            ]
+          },
+          "ops": {
+            "received": [
+              103,
+              65380
+            ],
+            "forwarded": [
+              45,
+              49087
+            ],
+            "dropped": [
+              58,
+              16293
+            ]
+          },
+          "vv": {
+            "received": [
+              141,
+              31159
+            ],
+            "forwarded": [
+              136,
+              30066
+            ],
+            "dropped": [
+              5,
+              1093
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1540
+            ],
+            "forwarded": [
+              6,
+              840
+            ],
+            "dropped": [
+              5,
+              700
+            ]
+          }
+        },
+        "D>B": {
+          "hello": {
+            "received": [
+              2,
+              180
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              1,
+              90
+            ]
+          },
+          "ops": {
+            "received": [
+              103,
+              65380
+            ],
+            "forwarded": [
+              45,
+              49087
+            ],
+            "dropped": [
+              58,
+              16293
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1540
+            ],
+            "forwarded": [
+              6,
+              840
+            ],
+            "dropped": [
+              5,
+              700
+            ]
+          },
+          "vv": {
+            "received": [
+              11,
+              2367
+            ],
+            "forwarded": [
+              6,
+              1274
+            ],
+            "dropped": [
+              5,
+              1093
+            ]
+          }
+        },
+        "D>C": {
+          "hello": {
+            "received": [
+              2,
+              180
+            ],
+            "forwarded": [
+              2,
+              180
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              104,
+              64831
+            ],
+            "forwarded": [
+              104,
+              64831
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1540
+            ],
+            "forwarded": [
+              11,
+              1540
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              11,
+              2367
+            ],
+            "forwarded": [
+              11,
+              2367
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "D>E": {
+          "hello": {
+            "received": [
+              2,
+              180
+            ],
+            "forwarded": [
+              2,
+              180
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              104,
+              65022
+            ],
+            "forwarded": [
+              104,
+              65022
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1540
+            ],
+            "forwarded": [
+              11,
+              1540
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              11,
+              2367
+            ],
+            "forwarded": [
+              11,
+              2367
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "E>A": {
+          "hello": {
+            "received": [
+              1,
+              90
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              128,
+              72338
+            ],
+            "forwarded": [
+              45,
+              49056
+            ],
+            "dropped": [
+              83,
+              23282
+            ]
+          },
+          "vv": {
+            "received": [
+              144,
+              31768
+            ],
+            "forwarded": [
+              135,
+              29835
+            ],
+            "dropped": [
+              9,
+              1933
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1960
+            ],
+            "forwarded": [
+              5,
+              700
+            ],
+            "dropped": [
+              9,
+              1260
+            ]
+          }
+        },
+        "E>B": {
+          "hello": {
+            "received": [
+              1,
+              90
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              128,
+              72147
+            ],
+            "forwarded": [
+              45,
+              48865
+            ],
+            "dropped": [
+              83,
+              23282
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1960
+            ],
+            "forwarded": [
+              5,
+              700
+            ],
+            "dropped": [
+              9,
+              1260
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2976
+            ],
+            "forwarded": [
+              5,
+              1043
+            ],
+            "dropped": [
+              9,
+              1933
+            ]
+          }
+        },
+        "E>C": {
+          "hello": {
+            "received": [
+              1,
+              90
+            ],
+            "forwarded": [
+              1,
+              90
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              129,
+              36101
+            ],
+            "forwarded": [
+              129,
+              36101
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1960
+            ],
+            "forwarded": [
+              14,
+              1960
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2976
+            ],
+            "forwarded": [
+              14,
+              2976
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "E>D": {
+          "hello": {
+            "received": [
+              2,
+              180
+            ],
+            "forwarded": [
+              2,
+              180
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              98,
+              39695
+            ],
+            "forwarded": [
+              98,
+              39695
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1540
+            ],
+            "forwarded": [
+              11,
+              1540
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              11,
+              2364
+            ],
+            "forwarded": [
+              11,
+              2364
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "proxy_lag_ms": {
+        "last": 0.1,
+        "max": 60.7
+      },
+      "trace_sha256": "a385143a43b59eb9a0fcc9f5a0807f39c070db8cde8f2885a43d0225b3732f46",
+      "replicas": {
+        "A": {
+          "max_rss_bytes": 71417856,
+          "nodes": 24151,
+          "tombstones": 2400,
+          "logged": 26555,
+          "unsent": {
+            "link_down": 46,
+            "outbox_full": 0,
+            "link_failed": 4
+          },
+          "rss_bytes": 59375616
+        },
+        "B": {
+          "max_rss_bytes": 70549504,
+          "nodes": 24151,
+          "tombstones": 2400,
+          "logged": 26555,
           "unsent": {
             "link_down": 41,
             "outbox_full": 0,
             "link_failed": 3
           },
-          "rss_bytes": 83116032
+          "rss_bytes": 52903936
+        },
+        "C": {
+          "max_rss_bytes": 72712192,
+          "nodes": 24151,
+          "tombstones": 2400,
+          "logged": 26555,
+          "unsent": {
+            "link_down": 41,
+            "outbox_full": 0,
+            "link_failed": 3
+          },
+          "rss_bytes": 72712192
+        },
+        "D": {
+          "max_rss_bytes": 77430784,
+          "nodes": 24151,
+          "tombstones": 2400,
+          "logged": 26555,
+          "unsent": {
+            "link_down": 8,
+            "outbox_full": 0,
+            "link_failed": 0
+          },
+          "rss_bytes": 77414400
+        },
+        "E": {
+          "max_rss_bytes": 71729152,
+          "nodes": 24151,
+          "tombstones": 2400,
+          "logged": 26555,
+          "unsent": {
+            "link_down": 41,
+            "outbox_full": 0,
+            "link_failed": 3
+          },
+          "rss_bytes": 71729152
         }
       }
     }

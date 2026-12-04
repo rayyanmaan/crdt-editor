@@ -216,3 +216,32 @@ def test_inject_reports_malformed_and_conflicting_envelopes(a, monkeypatch):
     twin = {**fresh, "op": {**fresh["op"], "char": "?"}}
     reply = a.on_command({"type": "inject", "ops": [fresh, twin]})
     assert reply["stored"] == 1 and any("conflicting duplicate" in r for r in reply["refused"])
+
+
+def test_a_paste_that_wakes_a_waiting_op_is_saved_whole(a, tmp_path):
+    # A (made-up) op waits for the first character we're about to type,
+    # and deletes it. Pasting "xy" must still save both characters with
+    # numbers 1 and 2, and a restart must bring all of it back.
+    import json
+    early = {"origin": "B#1", "seq": 1, "op": {"kind": "delete", "target": [1, a.slot]}}
+    a.on_peer_message(ops_from("B", [early]))
+    reply = a.on_command({"type": "insert", "index": 0, "text": "xy"})
+    assert reply["type"] == "edited" and [e["seq"] for e in reply["ops"]] == [1, 2]
+    assert a.text.text() == "y"  # the waiting delete went in after the paste
+    with open(tmp_path / "unit-data" / "A" / "ops.log") as f:
+        saved = [json.loads(line) for line in f]
+    assert [(e["origin"], e["seq"]) for e in saved] == [("B#1", 1), (a.slot, 1), (a.slot, 2)]
+    a.storage.close()
+    again = Replica("A")
+    assert again.text.text() == "y" and again.text.summary()["buffered"] == []
+    again.storage.close()
+    a.storage.lock()  # so the fixture's close() has something to close
+
+
+def test_inject_refuses_ops_under_the_replicas_own_name(a, monkeypatch):
+    import replica as replica_module
+    monkeypatch.setattr(replica_module, "ALLOW_INJECT", True)
+    mine = {"origin": a.slot, "seq": 1, "op": {"kind": "insert", "id": [1, a.slot], "after": None, "char": "?"}}
+    reply = a.on_command({"type": "inject", "ops": [mine]})
+    assert reply["stored"] == 0 and any("own name" in r for r in reply["refused"])
+    assert a.on_command({"type": "insert", "index": 0, "text": "x"})["ops"][0]["seq"] == 1

@@ -408,6 +408,7 @@ class Replica:
         # On disk before anyone hears about it. Nothing can send these ops
         # before this line: there's no await in between.
         self.durably(self.storage.append_ops, envelopes)
+        self.text.wake()  # only now, once the whole edit is in and saved
         self.broadcast_ops(envelopes)
         return self.edited(ops=envelopes)
 
@@ -432,6 +433,7 @@ class Replica:
             return self.write_lww(current[:index] + current[index + count:])
         envelopes = [self.text.delete(index) for _ in range(count)]
         self.durably(self.storage.append_ops, envelopes)
+        self.text.wake()
         self.broadcast_ops(envelopes)
         return self.edited(ops=envelopes)
 

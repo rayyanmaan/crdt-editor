@@ -114,6 +114,13 @@ def test_the_same_mistake_on_every_replica_still_fails():
         assert measure.verify(manifest, states, "rga"), damage
 
 
+def test_text_that_does_not_match_the_structure_fails_even_on_every_replica():
+    manifest, states = fake_run()
+    for s in states:
+        s["text"]["text"] = ""
+    assert any("own structure" in p for p in measure.verify(manifest, states, "rga"))
+
+
 def test_after_a_lost_reply_extra_ops_are_allowed_but_accepted_ones_are_still_checked():
     # A reply that never came: the replicas may hold an op the harness
     # doesn't know about. That's not a failure, but every op it does know
@@ -166,6 +173,17 @@ def test_the_light_check_agrees_on_what_counts_as_converged():
 
 # ---- real runs on 5 replicas ------------------------------------------------------------
 
+def trace_is_here():
+    import os
+    import traces
+    return os.path.exists(traces.path_of("friendsforever_flat"))
+
+
+# The trace isn't in the repo (it's fetched with `python traces.py fetch`),
+# so on a fresh clone these runs are skipped rather than failed.
+needs_trace = pytest.mark.skipif(not trace_is_here(), reason="run `python traces.py fetch friendsforever_flat` first")
+
+
 # Away from measure.py's own default (9501), so a test can't fault a real
 # measurement running at the same time.
 TEST_PORT = 9601
@@ -175,12 +193,14 @@ def small_run(**overrides):
     args = argparse.Namespace(
         text="rga", replicas=5, workload="trace+bots", trace="friendsforever_flat", txns=1500,
         trace_rate=1500, bot_rate=10, seconds=4, no_faults=False, timeout=120, base_port=TEST_PORT,
+        trace_copies=1,
     )
     for k, v in overrides.items():
         setattr(args, k, v)
     return measure.run_once(args, seed=7)
 
 
+@needs_trace
 @pytest.mark.parametrize("text", ["rga", "fuguemax"])
 def test_a_small_measured_run_with_a_partition_and_a_crash_passes(text):
     r = small_run(text=text)
@@ -197,6 +217,7 @@ def test_a_small_measured_run_with_a_partition_and_a_crash_passes(text):
     assert r["trace_sha256"].startswith("a385143a")
 
 
+@needs_trace
 def test_a_trace_only_run_ends_with_the_traces_own_text():
     r = small_run(workload="trace", txns=800)
     assert r["ok"], r["problems"]  # verify() compared the text with the trace's
@@ -236,6 +257,14 @@ def test_a_lost_last_edit_arrives_with_no_further_edits(five):
     for peer in "BCDE":
         five.tell({"type": "link", "from": "A", "to": peer, "settings": {"drop": 1.0}})
     five.conns["A"].ask({"type": "insert", "index": 0, "text": "last"})
+
+    def ops_dropped_to_everyone():
+        links = five.tell({"type": "status"})["links"]
+        return all(links[f"A>{p}"]["traffic"].get("ops", {}).get("dropped", [0])[0] > 0 for p in "BCDE")
+    # Make sure it really was lost (the proxy dropped it, nobody has it)
+    # before healing, so the test shows repair at work.
+    wait_until(ops_dropped_to_everyone, timeout=10)
+    assert all(texts(five)[r] == "" for r in "BCDE")
     five.tell({"type": "heal"})
     wait_until(lambda: set(texts(five).values()) == {"last"}, timeout=15)
 
@@ -248,3 +277,14 @@ def test_a_backlog_bigger_than_one_batch_reaches_a_replica_cut_off_from_its_auth
     wait_until(lambda: all(texts(five)[r] == "x" * 1000 for r in "BCD"), timeout=15)
     five.tell({"type": "partition", "groups": [["A"], ["B", "C", "D", "E"]]})
     wait_until(lambda: texts(five)["E"] == "x" * 1000, timeout=15)
+
+
+@needs_trace
+def test_several_copies_of_the_trace_go_to_different_replicas_as_different_authors():
+    r = small_run(trace_copies=3, txns=400)
+    assert r["ok"], r["problems"]
+    assert r["strict_check"]  # checked against the harness's own replay of all three
+    origins = {o for o in r["accepted_by_origin"] if o.startswith("trace#")}
+    assert origins == {"trace#1", "trace#2", "trace#3"}
+    assert r["trace_ops"] == 3 * r["accepted_by_origin"]["trace#1"]
+    assert r["faults"]["crashed"] == "D"  # and no copy was fed into the replica that crashed

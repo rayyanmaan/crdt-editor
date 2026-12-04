@@ -586,6 +586,8 @@ def test_our_own_new_character_wakes_an_op_waiting_for_it():
     a.receive(early)
     assert a.summary()["buffered"] == ["B#1:1"]
     a.insert(0, "x")
+    assert a.summary()["buffered"] == ["B#1:1"]  # not mid-edit: the replica wakes it once the edit is saved
+    a.wake()
     assert a.summary()["buffered"] == [] and a.text() == ""
 
 
@@ -597,6 +599,7 @@ def test_a_conflict_found_while_typing_is_recorded_and_the_typing_stands():
     a.receive({"origin": "B#1", "seq": 1, "op": {"kind": "insert", "id": [2, "B#1"], "after": [1, "A#1"], "char": "q"}})
     a.receive({"origin": "B#1", "seq": 2, "op": {"kind": "insert", "id": [2, "B#1"], "after": [1, "A#1"], "char": "z"}})
     envelope = a.insert(0, "x")
+    a.wake()
     assert envelope["seq"] == 1 and a.applied["A#1"] == 1
     assert a.text() == "xq" and list(a.rejected) == ["B#1"]
 
@@ -641,3 +644,15 @@ def test_the_buffer_rejects_exactly_what_the_old_one_did(algorithm, seed):
         assert new.doc.structural_state() == old.doc.structural_state()
     assert list(new.rejected) == ["M#1"]  # the clash really happened
     assert {("M#1", bad["seq"] + 1), ("M#1", bad["seq"] + 2)} <= set(new.buffer)  # and stopped M there
+
+
+def test_an_op_under_our_own_name_that_we_did_not_make_is_refused():
+    # Otherwise our next edit would get the same number, and the two would
+    # conflict on every replica (and on our own disk).
+    a = CausalText("A#1")
+    fake = {"origin": "A#1", "seq": 1, "op": {"kind": "insert", "id": [1, "A#1"], "after": None, "char": "?"}}
+    with pytest.raises(ValueError, match="own name"):
+        a.receive(fake)
+    real = a.insert(0, "x")
+    assert real["seq"] == 1 and a.text() == "x"
+    assert a.receive(real) == 0  # our own op coming back is just a duplicate

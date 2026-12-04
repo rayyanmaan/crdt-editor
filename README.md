@@ -136,6 +136,7 @@ python traces.py check friendsforever_flat
 python traces.py fetch friendsforever_flat     (once)
 python measure.py --text rga
 python measure.py --text fuguemax --repeat 5 --label mine
+python measure.py --trace-copies 4 --label big     (about 100,000 edits)
 ```
 
 Results go to `results/measure-<label>.json` and `.csv`. `MEASURING.md` says exactly what each number means and what it doesn't include.

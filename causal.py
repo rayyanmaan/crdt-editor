@@ -96,15 +96,24 @@ class CausalText:
         envelope = {"origin": self.origin, "seq": self.seq, "op": op}
         self._logged(envelope)
         self.applied[self.origin] = self.seq
-        if self.buffer:
-            # A new character of ours could be what a buffered op is waiting
-            # for. Honest peers can't refer to it before we've sent it, so
-            # this is a safety net, and it costs nothing when nothing waits.
-            try:
-                self._drain()
-            except ValueError:
-                pass  # a conflicting op: already recorded in self.rejected; our edit stands
         return envelope
+
+    def wake(self):
+        """Apply buffered ops our own new characters may have unblocked.
+
+        Honest peers can't refer to a character before we've sent it, so
+        this is a safety net, and it costs nothing when nothing waits. The
+        replica calls it once a whole edit is saved, not after each
+        character: waking in the middle of a paste could apply a delete of
+        a character just typed and make the rest of the paste land in the
+        wrong place (or fail half-way, with part of it unsaved).
+        """
+        if not self.buffer:
+            return 0
+        try:
+            return self._drain()
+        except ValueError:
+            return 0  # a conflicting op: recorded in self.rejected; our edit stands
 
     # ---- ops from other replicas ------------------------------------------------
 
@@ -284,3 +293,8 @@ class CausalText:
         if author is not None and author != envelope["origin"]:
             # An insert's id names the replica that made it; it must match.
             raise ValueError("insert id doesn't match the envelope's origin")
+        if envelope["origin"] == self.origin and envelope != self.log.get(self.origin, {}).get(envelope["seq"]):
+            # Only we make ops under our own name in this run. Taking one in
+            # would let our next edit reuse its number. (A restarted replica
+            # has a new name, so replaying an earlier run's log is fine.)
+            raise ValueError("an op under this replica's own name that it didn't make")
