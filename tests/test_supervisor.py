@@ -324,3 +324,42 @@ def test_the_replica_count_must_be_2_to_10(count, ok):
     assert (done.returncode == 0) == ok, done.stderr
     if ok:
         assert done.stdout.strip() == "ABCDEFGHIJ"[:int(count)]
+
+
+# ---- a port that's already taken ---------------------------------------------------------
+
+def taken(port):
+    """Something else listening on `port`, like another program on the professor's laptop."""
+    import socket
+    s = socket.socket()
+    s.bind((HOST, port))
+    s.listen()
+    return s
+
+
+def test_run_py_says_how_to_move_when_a_port_is_taken(tmp_path):
+    # The fake network's ports come first, so taking one stops run.py
+    # before any replica is started: nothing is left running.
+    blocker = taken(TEST_BASE_PORT + 10)
+    try:
+        env = {**os.environ, "CRDT_BASE_PORT": str(TEST_BASE_PORT), "CRDT_DATA_DIR": str(tmp_path)}
+        p = subprocess.run([sys.executable, "run.py"], cwd=ROOT, env=env,
+                           capture_output=True, text=True, timeout=30)
+    finally:
+        blocker.close()
+    assert p.returncode == 1
+    assert "already in use" in p.stderr and "CRDT_BASE_PORT=9001" in p.stderr
+    assert "Traceback" not in p.stderr
+
+
+def test_a_replica_says_its_port_is_taken(tmp_path):
+    blocker = taken(TEST_BASE_PORT)
+    try:
+        env = {**os.environ, "CRDT_BASE_PORT": str(TEST_BASE_PORT), "CRDT_DATA_DIR": str(tmp_path)}
+        p = subprocess.run([sys.executable, "replica.py", "A"], cwd=ROOT, env=env,
+                           capture_output=True, text=True, timeout=30)
+    finally:
+        blocker.close()
+    assert p.returncode == 1
+    assert f"port {TEST_BASE_PORT} is already in use" in p.stderr
+    assert "Traceback" not in p.stderr

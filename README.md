@@ -23,7 +23,7 @@ Each replica saves its state in `data/`, so stopping and starting `run.py` keeps
 
 By default the text uses RGA. To use another one, start with `python run.py --fresh --text fuguemax` (or `--text lww`). The saved data remembers which one wrote it, so switching needs `--fresh`.
 
-`run.py` starts three replicas (A, B and C), each as its own process, plus a fake network that sits between them. It uses ports 8000 to 8016 on localhost. For more replicas, set `CRDT_REPLICAS` (2 to 10): `CRDT_REPLICAS=5 python run.py --fresh` starts A to E, and the dashboard shows all five. Ten replicas use ports 8000 to 8100.
+`run.py` starts three replicas (A, B and C), each as its own process, plus a fake network that sits between them. It uses ports 8000 to 8016 on localhost. If something else already uses one of them, `run.py` says so and stops; pick other ports with `CRDT_BASE_PORT=9001 python run.py` and open http://localhost:9000/ instead. For more replicas, set `CRDT_REPLICAS` (2 to 10): `CRDT_REPLICAS=5 python run.py --fresh` starts A to E, and the dashboard shows all five. Ten replicas use ports 8000 to 8100.
 
 ## What you can do on the dashboard
 
@@ -94,7 +94,7 @@ More detail is in the comments at the top of each file.
 python -m pytest
 ```
 
-There are about 1,700 tests and they take around 4 to 5 minutes. Most are unit tests of the CRDTs. The rest start real replica processes (and the real network) and break things on purpose: partitions, crashes, lost, duplicated and reordered messages. Those check that every edit ends up on every replica, not just that the texts match.
+There are about 2,200 tests and they take around 8 minutes on my laptop. 9 of them need the real editing trace and are skipped, saying so, until you fetch it (see Real editing traces below). Most are unit tests of the CRDTs. The rest start real replica processes (and the real network) and break things on purpose: partitions, crashes, lost, duplicated and reordered messages. Those check that every edit ends up on every replica, not just that the texts match.
 
 The real-process text tests and the random tests below all run twice, once with RGA and once with FugueMax.
 

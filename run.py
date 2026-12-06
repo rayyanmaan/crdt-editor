@@ -35,6 +35,7 @@ supervisor, and without run.py they connect to each other directly.
 import argparse
 import asyncio
 import contextlib
+import errno
 import logging
 import os
 import shutil
@@ -243,7 +244,17 @@ def main():
         if found not in (None, chosen):
             sys.exit(f"replica {rid}'s saved data was written by {found}, not {chosen}: "
                      f"use --text {found}, or --fresh to throw it away")
-    asyncio.run(supervise())
+    try:
+        asyncio.run(supervise())
+    except OSError as e:
+        if e.errno != errno.EADDRINUSE:
+            raise
+        # Something else on this machine already uses one of our ports
+        # (8000 is a common one). Say how to move, rather than a traceback.
+        sys.exit(f"a port this needs is already in use ({e.strerror}).\n"
+                 f"Stop whatever is using it, or pick other ports, for example:\n"
+                 f"    CRDT_BASE_PORT=9001 python run.py\n"
+                 f"and open http://localhost:9000/ instead.")
 
 
 async def supervise():

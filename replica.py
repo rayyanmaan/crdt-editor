@@ -44,6 +44,7 @@ buffer list for every typed character made typing slow on a long document.
 """
 
 import asyncio
+import errno
 import logging
 import os
 import resource
@@ -729,6 +730,11 @@ def main():
         asyncio.run(replica.run())
     except KeyboardInterrupt:
         pass
+    except OSError as e:
+        if e.errno != errno.EADDRINUSE:
+            raise
+        sys.exit(f"replica {sys.argv[1]} can't start: port {REPLICAS[sys.argv[1]]} is already in use "
+                 f"by something else (set CRDT_BASE_PORT to use other ports)")
 
 
 if __name__ == "__main__":
