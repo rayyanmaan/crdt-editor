@@ -1,0 +1,2 @@
+label,run,text,replicas,workload,seed,ok,convergence_s,restart_to_ready_s,accepted_ops,trace_ops,bot_ops,ops_bytes_forwarded,vv_bytes_forwarded,sync_bytes_forwarded,all_bytes_forwarded,max_rss_mb,proxy_lag_max_ms,load_seconds
+final-warmup,1,rga,5,trace+bots,1,True,1.786,0.225,26559,26078,481,13902599,146707,26190,14077536,59.5,11.0,13.109

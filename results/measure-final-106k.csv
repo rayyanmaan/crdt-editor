@@ -1,0 +1,7 @@
+label,run,text,replicas,workload,seed,ok,convergence_s,restart_to_ready_s,accepted_ops,trace_ops,bot_ops,ops_bytes_forwarded,vv_bytes_forwarded,sync_bytes_forwarded,all_bytes_forwarded,max_rss_mb,proxy_lag_max_ms,load_seconds
+final-106k,1,rga,5,trace+bots,1,True,2.566,0.782,106223,104312,1911,55111878,729934,91530,55935382,176.0,8.5,52.419
+final-106k,2,fuguemax,5,trace+bots,1,True,2.575,0.994,106218,104312,1906,74674951,743207,93800,75514118,233.2,1.9,52.419
+final-106k,3,rga,5,trace+bots,2,True,2.319,0.729,106222,104312,1910,55439544,725164,88560,56255308,172.5,5.0,52.418
+final-106k,4,fuguemax,5,trace+bots,2,True,2.716,0.983,106219,104312,1907,75156119,743763,94640,75996682,236.2,13.2,52.504
+final-106k,5,rga,5,trace+bots,3,True,2.386,0.831,106210,104312,1898,55593943,724892,88290,56409165,157.7,15.3,52.412
+final-106k,6,fuguemax,5,trace+bots,3,True,3.258,0.998,106221,104312,1909,75316347,743405,94080,76155992,234.4,3.5,52.439

@@ -141,6 +141,32 @@ python measure.py --trace-copies 4 --label big     (about 100,000 edits)
 
 Results go to `results/measure-<label>.json` and `.csv`. `MEASURING.md` says exactly what each number means and what it doesn't include.
 
+### Results
+
+5 replicas, the `friendsforever_flat` trace fed into one replica at 2,000 edits a second plus a bot typing 10 edits a second into each of the others, a partition at 1/3 of the load, a crash at 1/2 and a restart at 2/3, then heal. RGA and FugueMax ran in turns with the same seeds. One warm-up run first, not counted. Median, with min to max in brackets.
+
+| | RGA | FugueMax |
+|---|---|---|
+| **About 26,500 edits** (5 runs each) | | |
+| Convergence after heal | 1.33 s (1.31–1.35) | 1.53 s (1.46–1.60) |
+| Crashed replica: restart to ready | 0.23 s | 0.29 s |
+| Peak memory per replica | 61 MiB | 75 MiB |
+| Text-op bytes forwarded by the proxy | 13.9 MB | 18.9 MB |
+| **About 106,000 edits** (3 runs each, 4 copies of the trace) | | |
+| Convergence after heal | 2.39 s (2.32–2.57) | 2.72 s (2.58–3.26) |
+| Crashed replica: restart to ready | 0.78 s | 0.99 s |
+| Peak memory per replica | 173 MiB | 234 MiB |
+| Text-op bytes forwarded by the proxy | 55 MB | 75 MB |
+
+All 16 runs converged and passed the full check: every replica held exactly the accepted edits, with identical structure. Files: `results/measure-final-26k.*` and `results/measure-final-106k.*`.
+
+What the numbers say:
+- Each edit costs about 130 bytes per peer it's sent to with RGA and about 178 with FugueMax, at both sizes. FugueMax ops carry more fields (parent, side, right origin) than RGA's (the character before it).
+- Memory grows with everything ever typed, not with the visible text: at 106,000 edits a replica holds about 96,600 characters, about 9,600 of them deleted, plus the whole edit log.
+- The 106,000-edit runs are 4 people replaying the same real session into one document at once, a load test, not one real 100,000-edit session.
+
+These are one laptop (Apple M-series, 16 GB, macOS, Python 3.9) running everything at once through a test proxy, on battery with Low Power Mode off. They describe this system on this machine and can't be compared with the Eg-walker paper's timings. The same runs with Low Power Mode on are kept as `results/measure-final-*-battery.*`: at 106,000 edits they took 3 to 19 s and got slower run after run.
+
 ## What it doesn't do yet
 
 - fsync protects against a crashed process, and mostly against a crashed machine. On macOS a drive can still hold fsync'd data in its own cache, so a power cut could lose the last few edits.
@@ -151,4 +177,7 @@ Results go to `results/measure-<label>.json` and `.csv`. `MEASURING.md` says exa
 
 ## What's next
 
-- Repeated measured runs (RGA and FugueMax, 5 replicas) with a results table here: convergence time after a partition heals, bytes sent per message type, and memory.
+- A memory breakdown with `tracemalloc` (how much is the document, how much the edit log, how much Python's own overhead).
+- A throughput run at the highest edit rate the system takes. The measured runs feed edits at a fixed rate.
+- A single real trace of 100,000+ edits instead of 4 copies of a smaller one.
+- Snapshots, so a restarted replica doesn't replay its whole log, and a way to drop tombstones and old log entries once every replica has seen them.
