@@ -588,14 +588,32 @@ def environment():
     import websockets
     return {
         "commit": git("rev-parse", "--short", "HEAD"),
-        "uncommitted_changes": bool(git("status", "--porcelain")),
+        # Result files written by earlier runs don't count as changes to the code.
+        "uncommitted_changes": bool(git("status", "--porcelain", "--", ".", ":!results")),
         "python": platform.python_version(), "websockets": websockets.__version__,
         "os": platform.platform(), "cpu": platform.processor() or platform.machine(),
         "memory_bytes": machine_memory(),
         "load_average_at_start": list(os.getloadavg()),
+        "power": power(),
         "fsync": "on",
         "when": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
+
+
+def power():
+    """On battery, and especially in Low Power Mode, macOS slows the CPU down,
+    so timings aren't comparable with runs on mains power. Recorded so a
+    result says which it was. (macOS only; None elsewhere.)"""
+    if sys.platform != "darwin":
+        return None
+    try:
+        batt = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=10).stdout
+        settings = subprocess.run(["pmset", "-g"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    low = [line.split()[-1] for line in settings.splitlines() if line.split()[:1] == ["lowpowermode"]]
+    return {"source": "battery" if "Battery Power" in batt else "mains" if "AC Power" in batt else None,
+            "low_power_mode": low[0] == "1" if low else None}
 
 
 def machine_memory():
@@ -665,7 +683,7 @@ def main():
     for i in range(total):
         # Algorithms take turns (rga, fuguemax, rga, ...), so a slow patch on
         # the laptop doesn't land on one algorithm's runs only. Each round
-        # uses one seed for all of them, so they get the same bot edits.
+        # uses one seed for all of them, so the bots make the same random choices.
         text, seed = texts[i % len(texts)], args.seed + i // len(texts)
         try:
             r = run_once(argparse.Namespace(**{**vars(args), "text": text}), seed)

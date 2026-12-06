@@ -34,7 +34,7 @@ These definitions are fixed before any measuring, so the numbers can't drift to 
 ## How runs are done
 
 - One untimed warm-up, then 5 fresh repetitions for headline numbers (3 for stretch experiments, labelled as such), reporting the median and min to max. Failures and timeouts are kept.
-- The order of algorithms is alternated between repetitions (`--text rga,fuguemax` runs them in turns, each round with one seed for both, so they get the same bot edits).
+- The order of algorithms is alternated between repetitions (`--text rga,fuguemax` runs them in turns, each round with one seed for both, so the bots make the same random choices; how many edits they get in before the load ends still depends on timing, so the counts can differ by a few).
 - Each result records: the commit, Python and websockets versions, OS, CPU and memory, fsync on, command sizes, random seed, trace file hash, number of replicas, faults, edit rate and polling interval.
-- Other apps closed, laptop on power.
+- Other apps closed, laptop on power, Low Power Mode off. measure.py records the power source and Low Power Mode with every result (macOS), because on battery macOS slows the CPU and timings stop being comparable.
 - Everything runs on one laptop, in Python, through a test proxy. The numbers describe this system on this machine; they aren't comparable with the Eg-walker paper's optimized in-memory timings.

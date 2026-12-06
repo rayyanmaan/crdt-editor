@@ -1,0 +1,1381 @@
+{
+  "environment": {
+    "commit": "4c6da32",
+    "uncommitted_changes": false,
+    "python": "3.9.6",
+    "websockets": "13.1",
+    "os": "macOS-26.5.2-arm64-arm-64bit",
+    "cpu": "arm",
+    "memory_bytes": 17179869184,
+    "load_average_at_start": [
+      5.515625,
+      3.19580078125,
+      3.35400390625
+    ],
+    "fsync": "on",
+    "when": "2026-11-18 08:52:26"
+  },
+  "settings": {
+    "text": "rga",
+    "replicas": 5,
+    "workload": "trace+bots",
+    "trace": "friendsforever_flat",
+    "txns": null,
+    "trace_copies": 1,
+    "trace_rate": 2000,
+    "bot_rate": 10,
+    "seconds": 20,
+    "no_faults": false,
+    "timeout": 300,
+    "repeat": 1,
+    "seed": 1,
+    "label": "final-warmup",
+    "base_port": 9501,
+    "inject_batch": 200
+  },
+  "runs": [
+    {
+      "ok": true,
+      "problems": [],
+      "seed": 1,
+      "load_seconds": 13.106,
+      "convergence_s": 1.581,
+      "heal_request_s": 0.0019,
+      "poll_sleep_s": 0.05,
+      "poll_round_s": 0.0565,
+      "polls": 28,
+      "strict_check": true,
+      "lost_replies": 0,
+      "events_s": {
+        "partition": 4.406,
+        "victim_before_crash": {
+          "max_rss_bytes": 37453824,
+          "unsent": {
+            "link_down": 8,
+            "outbox_full": 0,
+            "link_failed": 0
+          },
+          "logged": 9037
+        },
+        "kill": 6.661,
+        "restart_to_ready_s": 0.334,
+        "restart": 9.141
+      },
+      "accepted_ops": 26559,
+      "accepted_by_origin": {
+        "D#1794988348049": 64,
+        "C#1794988348048": 126,
+        "E#1794988348051": 126,
+        "B#1794988348047": 126,
+        "trace#1": 26078,
+        "D#1794988357011": 39
+      },
+      "trace_ops": 26078,
+      "bot_ops": 481,
+      "bots_refused": 0,
+      "faults": {
+        "partition": [
+          [
+            "A",
+            "B"
+          ],
+          [
+            "C",
+            "D",
+            "E"
+          ]
+        ],
+        "crashed": "D"
+      },
+      "text_length": 21762,
+      "traffic": {
+        "hello": {
+          "received": [
+            28,
+            2380
+          ],
+          "forwarded": [
+            24,
+            2040
+          ],
+          "dropped": [
+            4,
+            340
+          ]
+        },
+        "ops": {
+          "received": [
+            2612,
+            19800560
+          ],
+          "forwarded": [
+            1714,
+            13921935
+          ],
+          "dropped": [
+            898,
+            5878625
+          ]
+        },
+        "sync": {
+          "received": [
+            255,
+            34425
+          ],
+          "forwarded": [
+            162,
+            21870
+          ],
+          "dropped": [
+            93,
+            12555
+          ]
+        },
+        "vv": {
+          "received": [
+            777,
+            163138
+          ],
+          "forwarded": [
+            684,
+            144032
+          ],
+          "dropped": [
+            93,
+            19106
+          ]
+        }
+      },
+      "traffic_per_link": {
+        "A>B": {
+          "hello": {
+            "received": [
+              1,
+              85
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              135,
+              3381543
+            ],
+            "forwarded": [
+              135,
+              3381543
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1890
+            ],
+            "forwarded": [
+              14,
+              1890
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2800
+            ],
+            "forwarded": [
+              14,
+              2800
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "A>C": {
+          "hello": {
+            "received": [
+              1,
+              85
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              219,
+              5513283
+            ],
+            "forwarded": [
+              132,
+              3315778
+            ],
+            "dropped": [
+              87,
+              2197505
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1890
+            ],
+            "forwarded": [
+              5,
+              675
+            ],
+            "dropped": [
+              9,
+              1215
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2800
+            ],
+            "forwarded": [
+              5,
+              997
+            ],
+            "dropped": [
+              9,
+              1803
+            ]
+          }
+        },
+        "A>D": {
+          "hello": {
+            "received": [
+              2,
+              170
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              1,
+              85
+            ]
+          },
+          "ops": {
+            "received": [
+              187,
+              4645780
+            ],
+            "forwarded": [
+              134,
+              3316522
+            ],
+            "dropped": [
+              53,
+              1329258
+            ]
+          },
+          "sync": {
+            "received": [
+              10,
+              1350
+            ],
+            "forwarded": [
+              5,
+              675
+            ],
+            "dropped": [
+              5,
+              675
+            ]
+          },
+          "vv": {
+            "received": [
+              11,
+              2226
+            ],
+            "forwarded": [
+              6,
+              1223
+            ],
+            "dropped": [
+              5,
+              1003
+            ]
+          }
+        },
+        "A>E": {
+          "hello": {
+            "received": [
+              1,
+              85
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              222,
+              5514680
+            ],
+            "forwarded": [
+              135,
+              3317175
+            ],
+            "dropped": [
+              87,
+              2197505
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1890
+            ],
+            "forwarded": [
+              5,
+              675
+            ],
+            "dropped": [
+              9,
+              1215
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2800
+            ],
+            "forwarded": [
+              5,
+              997
+            ],
+            "dropped": [
+              9,
+              1803
+            ]
+          }
+        },
+        "B>A": {
+          "hello": {
+            "received": [
+              1,
+              85
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              126,
+              28870
+            ],
+            "forwarded": [
+              126,
+              28870
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              144,
+              28734
+            ],
+            "forwarded": [
+              144,
+              28734
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1890
+            ],
+            "forwarded": [
+              14,
+              1890
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "B>C": {
+          "hello": {
+            "received": [
+              1,
+              85
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              127,
+              55235
+            ],
+            "forwarded": [
+              44,
+              36191
+            ],
+            "dropped": [
+              83,
+              19044
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1890
+            ],
+            "forwarded": [
+              5,
+              675
+            ],
+            "dropped": [
+              9,
+              1215
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2800
+            ],
+            "forwarded": [
+              5,
+              997
+            ],
+            "dropped": [
+              9,
+              1803
+            ]
+          }
+        },
+        "B>D": {
+          "hello": {
+            "received": [
+              2,
+              170
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              1,
+              85
+            ]
+          },
+          "ops": {
+            "received": [
+              97,
+              48306
+            ],
+            "forwarded": [
+              44,
+              36191
+            ],
+            "dropped": [
+              53,
+              12115
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1485
+            ],
+            "forwarded": [
+              5,
+              675
+            ],
+            "dropped": [
+              6,
+              810
+            ]
+          },
+          "vv": {
+            "received": [
+              12,
+              2426
+            ],
+            "forwarded": [
+              6,
+              1223
+            ],
+            "dropped": [
+              6,
+              1203
+            ]
+          }
+        },
+        "B>E": {
+          "hello": {
+            "received": [
+              1,
+              85
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              127,
+              55235
+            ],
+            "forwarded": [
+              44,
+              36191
+            ],
+            "dropped": [
+              83,
+              19044
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1890
+            ],
+            "forwarded": [
+              5,
+              675
+            ],
+            "dropped": [
+              9,
+              1215
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2800
+            ],
+            "forwarded": [
+              5,
+              997
+            ],
+            "dropped": [
+              9,
+              1803
+            ]
+          }
+        },
+        "C>A": {
+          "hello": {
+            "received": [
+              1,
+              85
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              127,
+              56667
+            ],
+            "forwarded": [
+              44,
+              37493
+            ],
+            "dropped": [
+              83,
+              19174
+            ]
+          },
+          "vv": {
+            "received": [
+              144,
+              31050
+            ],
+            "forwarded": [
+              135,
+              29162
+            ],
+            "dropped": [
+              9,
+              1888
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1890
+            ],
+            "forwarded": [
+              5,
+              675
+            ],
+            "dropped": [
+              9,
+              1215
+            ]
+          }
+        },
+        "C>B": {
+          "hello": {
+            "received": [
+              1,
+              85
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              127,
+              56667
+            ],
+            "forwarded": [
+              44,
+              37493
+            ],
+            "dropped": [
+              83,
+              19174
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1890
+            ],
+            "forwarded": [
+              5,
+              675
+            ],
+            "dropped": [
+              9,
+              1215
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2908
+            ],
+            "forwarded": [
+              5,
+              1020
+            ],
+            "dropped": [
+              9,
+              1888
+            ]
+          }
+        },
+        "C>D": {
+          "hello": {
+            "received": [
+              2,
+              170
+            ],
+            "forwarded": [
+              2,
+              170
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              97,
+              31322
+            ],
+            "forwarded": [
+              97,
+              31322
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1485
+            ],
+            "forwarded": [
+              11,
+              1485
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              11,
+              2311
+            ],
+            "forwarded": [
+              11,
+              2311
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "C>E": {
+          "hello": {
+            "received": [
+              1,
+              85
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              126,
+              29006
+            ],
+            "forwarded": [
+              126,
+              29006
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1890
+            ],
+            "forwarded": [
+              14,
+              1890
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2908
+            ],
+            "forwarded": [
+              14,
+              2908
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "D>A": {
+          "hello": {
+            "received": [
+              2,
+              170
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              1,
+              85
+            ]
+          },
+          "ops": {
+            "received": [
+              105,
+              55120
+            ],
+            "forwarded": [
+              45,
+              41351
+            ],
+            "dropped": [
+              60,
+              13769
+            ]
+          },
+          "vv": {
+            "received": [
+              141,
+              30456
+            ],
+            "forwarded": [
+              136,
+              29388
+            ],
+            "dropped": [
+              5,
+              1068
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1485
+            ],
+            "forwarded": [
+              6,
+              810
+            ],
+            "dropped": [
+              5,
+              675
+            ]
+          }
+        },
+        "D>B": {
+          "hello": {
+            "received": [
+              2,
+              170
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              1,
+              85
+            ]
+          },
+          "ops": {
+            "received": [
+              105,
+              55120
+            ],
+            "forwarded": [
+              45,
+              41351
+            ],
+            "dropped": [
+              60,
+              13769
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1485
+            ],
+            "forwarded": [
+              6,
+              810
+            ],
+            "dropped": [
+              5,
+              675
+            ]
+          },
+          "vv": {
+            "received": [
+              11,
+              2314
+            ],
+            "forwarded": [
+              6,
+              1246
+            ],
+            "dropped": [
+              5,
+              1068
+            ]
+          }
+        },
+        "D>C": {
+          "hello": {
+            "received": [
+              2,
+              170
+            ],
+            "forwarded": [
+              2,
+              170
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              104,
+              50016
+            ],
+            "forwarded": [
+              104,
+              50016
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1485
+            ],
+            "forwarded": [
+              11,
+              1485
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              11,
+              2314
+            ],
+            "forwarded": [
+              11,
+              2314
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "D>E": {
+          "hello": {
+            "received": [
+              2,
+              170
+            ],
+            "forwarded": [
+              2,
+              170
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              104,
+              50016
+            ],
+            "forwarded": [
+              104,
+              50016
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1485
+            ],
+            "forwarded": [
+              11,
+              1485
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              11,
+              2314
+            ],
+            "forwarded": [
+              11,
+              2314
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "E>A": {
+          "hello": {
+            "received": [
+              1,
+              85
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              127,
+              56710
+            ],
+            "forwarded": [
+              44,
+              37576
+            ],
+            "dropped": [
+              83,
+              19134
+            ]
+          },
+          "vv": {
+            "received": [
+              144,
+              31050
+            ],
+            "forwarded": [
+              135,
+              29162
+            ],
+            "dropped": [
+              9,
+              1888
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1890
+            ],
+            "forwarded": [
+              5,
+              675
+            ],
+            "dropped": [
+              9,
+              1215
+            ]
+          }
+        },
+        "E>B": {
+          "hello": {
+            "received": [
+              1,
+              85
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              127,
+              56710
+            ],
+            "forwarded": [
+              44,
+              37576
+            ],
+            "dropped": [
+              83,
+              19134
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1890
+            ],
+            "forwarded": [
+              5,
+              675
+            ],
+            "dropped": [
+              9,
+              1215
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2908
+            ],
+            "forwarded": [
+              5,
+              1020
+            ],
+            "dropped": [
+              9,
+              1888
+            ]
+          }
+        },
+        "E>C": {
+          "hello": {
+            "received": [
+              1,
+              85
+            ],
+            "forwarded": [
+              1,
+              85
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              126,
+              29049
+            ],
+            "forwarded": [
+              126,
+              29049
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              14,
+              1890
+            ],
+            "forwarded": [
+              14,
+              1890
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              14,
+              2908
+            ],
+            "forwarded": [
+              14,
+              2908
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        },
+        "E>D": {
+          "hello": {
+            "received": [
+              2,
+              170
+            ],
+            "forwarded": [
+              2,
+              170
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "ops": {
+            "received": [
+              97,
+              31225
+            ],
+            "forwarded": [
+              97,
+              31225
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "sync": {
+            "received": [
+              11,
+              1485
+            ],
+            "forwarded": [
+              11,
+              1485
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          },
+          "vv": {
+            "received": [
+              11,
+              2311
+            ],
+            "forwarded": [
+              11,
+              2311
+            ],
+            "dropped": [
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "proxy_lag_ms": {
+        "last": 1.1,
+        "max": 1.2
+      },
+      "trace_sha256": "a385143a43b59eb9a0fcc9f5a0807f39c070db8cde8f2885a43d0225b3732f46",
+      "replicas": {
+        "A": {
+          "max_rss_bytes": 59572224,
+          "nodes": 24158,
+          "tombstones": 2396,
+          "logged": 26559,
+          "unsent": {
+            "link_down": 46,
+            "outbox_full": 0,
+            "link_failed": 4
+          },
+          "rss_bytes": 59555840
+        },
+        "B": {
+          "max_rss_bytes": 60440576,
+          "nodes": 24158,
+          "tombstones": 2396,
+          "logged": 26559,
+          "unsent": {
+            "link_down": 41,
+            "outbox_full": 0,
+            "link_failed": 3
+          },
+          "rss_bytes": 60440576
+        },
+        "C": {
+          "max_rss_bytes": 58671104,
+          "nodes": 24158,
+          "tombstones": 2396,
+          "logged": 26559,
+          "unsent": {
+            "link_down": 41,
+            "outbox_full": 0,
+            "link_failed": 3
+          },
+          "rss_bytes": 58671104
+        },
+        "D": {
+          "max_rss_bytes": 67354624,
+          "nodes": 24158,
+          "tombstones": 2396,
+          "logged": 26559,
+          "unsent": {
+            "link_down": 8,
+            "outbox_full": 0,
+            "link_failed": 0
+          },
+          "rss_bytes": 63291392
+        },
+        "E": {
+          "max_rss_bytes": 59785216,
+          "nodes": 24158,
+          "tombstones": 2396,
+          "logged": 26559,
+          "unsent": {
+            "link_down": 41,
+            "outbox_full": 0,
+            "link_failed": 3
+          },
+          "rss_bytes": 59785216
+        }
+      },
+      "text": "rga"
+    }
+  ]
+}

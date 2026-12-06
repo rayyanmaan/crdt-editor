@@ -182,6 +182,13 @@ def test_algorithms_take_turns_with_the_same_seeds(tmp_path, monkeypatch):
     assert [r["text"] for r in saved] == ["rga", "fuguemax", "rga", "fuguemax"]
 
 
+def test_the_power_state_is_recorded_with_every_result():
+    env = measure.environment()
+    assert "power" in env
+    if sys.platform == "darwin":
+        assert env["power"]["source"] in ("battery", "mains", None)
+        assert env["power"]["low_power_mode"] in (True, False, None)
+
 def test_an_unknown_algorithm_is_refused(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["measure.py", "--text", "rga,nope"])
     with pytest.raises(SystemExit) as stop:
