@@ -618,7 +618,7 @@ def summary_row(args, i, r):
     t = r["traffic"]
     forwarded = {kind: entry["forwarded"][1] for kind, entry in t.items()}
     return {
-        "label": args.label, "run": i + 1, "text": args.text, "replicas": args.replicas,
+        "label": args.label, "run": i + 1, "text": r["text"], "replicas": args.replicas,
         "workload": args.workload, "seed": r["seed"], "ok": r["ok"], "convergence_s": r["convergence_s"],
         "restart_to_ready_s": r["events_s"].get("restart_to_ready_s"),
         "accepted_ops": r["accepted_ops"], "trace_ops": r["trace_ops"], "bot_ops": r["bot_ops"],
@@ -631,7 +631,9 @@ def summary_row(args, i, r):
 
 def main():
     parser = argparse.ArgumentParser(description="Measure the real system under load with faults.")
-    parser.add_argument("--text", default="rga", choices=["rga", "fuguemax", "fugue"])
+    parser.add_argument("--text", default="rga",
+                        help="rga, fuguemax or fugue; several, comma-separated (rga,fuguemax), "
+                             "take turns run by run, with the same seeds")
     parser.add_argument("--replicas", type=int, default=5)
     parser.add_argument("--workload", default="trace+bots", choices=["trace", "bots", "trace+bots"])
     parser.add_argument("--trace", default="friendsforever_flat")
@@ -651,26 +653,35 @@ def main():
     args = parser.parse_args()
     if not 2 <= args.replicas <= 10:
         sys.exit("--replicas must be between 2 and 10")
+    texts = args.text.split(",")
+    if not all(t in ("rga", "fuguemax", "fugue") for t in texts):
+        sys.exit("--text must be rga, fuguemax or fugue, or several of them separated by commas")
 
     env = environment()
     results = []
     os.makedirs(os.path.join(ROOT, "results"), exist_ok=True)
     base = os.path.join(ROOT, "results", f"measure-{args.label}")
-    for i in range(args.repeat):
+    total = args.repeat * len(texts)
+    for i in range(total):
+        # Algorithms take turns (rga, fuguemax, rga, ...), so a slow patch on
+        # the laptop doesn't land on one algorithm's runs only. Each round
+        # uses one seed for all of them, so they get the same bot edits.
+        text, seed = texts[i % len(texts)], args.seed + i // len(texts)
         try:
-            r = run_once(args, args.seed + i)
+            r = run_once(argparse.Namespace(**{**vars(args), "text": text}), seed)
         except Exception as e:
             # A run that breaks is a result too (a failure), not something
             # to drop: it's recorded, and the next run still happens.
-            r = {"ok": False, "problems": [f"the run stopped with an error: {e!r}"], "seed": args.seed + i}
+            r = {"ok": False, "problems": [f"the run stopped with an error: {e!r}"], "seed": seed}
+        r["text"] = text
         results.append(r)
         if "convergence_s" in r:
-            print(f"run {i + 1}/{args.repeat}: {'OK' if r['ok'] else 'FAILED'}  "
+            print(f"run {i + 1}/{total} ({text}): {'OK' if r['ok'] else 'FAILED'}  "
                   f"converged in {r['convergence_s']} s after heal, {r['accepted_ops']} accepted ops "
                   f"({r['trace_ops']} trace, {r['bot_ops']} bots), restart to ready "
                   f"{r['events_s'].get('restart_to_ready_s')} s", flush=True)
         else:
-            print(f"run {i + 1}/{args.repeat}: FAILED", flush=True)
+            print(f"run {i + 1}/{total} ({text}): FAILED", flush=True)
         for p in r["problems"][:10]:
             print("   ", p)
         save(base, env, args, results)  # after every run, so nothing done is lost
@@ -688,7 +699,7 @@ def save(base, env, args, results):
         w.writeheader()
         for i, r in enumerate(results):
             w.writerow(summary_row(args, i, r) if "convergence_s" in r else
-                       {"label": args.label, "run": i + 1, "text": args.text, "replicas": args.replicas,
+                       {"label": args.label, "run": i + 1, "text": r["text"], "replicas": args.replicas,
                         "workload": args.workload, "seed": r["seed"], "ok": False})
 
 

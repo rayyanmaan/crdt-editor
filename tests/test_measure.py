@@ -9,7 +9,9 @@ and a few fault cases specific to 5 replicas.
 
 import argparse
 import copy
+import csv
 import json
+import sys
 
 import pytest
 
@@ -136,7 +138,6 @@ def test_after_a_lost_reply_extra_ops_are_allowed_but_accepted_ones_are_still_ch
 
 
 def test_a_run_that_breaks_is_saved_as_a_failure_and_the_next_one_still_runs(monkeypatch, tmp_path):
-    import sys
     calls = []
 
     def flaky(args, seed):
@@ -156,6 +157,36 @@ def test_a_run_that_breaks_is_saved_as_a_failure_and_the_next_one_still_runs(mon
     saved = json.load(open(tmp_path / "results" / "measure-t.json"))["runs"]
     assert saved[0]["ok"] is False and "restart timed out" in saved[0]["problems"][0]
     assert saved[1]["ok"] is True
+
+
+def test_algorithms_take_turns_with_the_same_seeds(tmp_path, monkeypatch):
+    calls = []
+
+    def fake(args, seed):
+        calls.append((args.text, seed))
+        return {"ok": True, "problems": [], "seed": seed, "convergence_s": 1.0, "events_s": {},
+                "accepted_ops": 1, "trace_ops": 0, "bot_ops": 1, "traffic": {}, "load_seconds": 1.0,
+                "replicas": {"A": {"max_rss_bytes": 1}}, "proxy_lag_ms": {"max": 0}}
+
+    monkeypatch.setattr(measure, "run_once", fake)
+    monkeypatch.setattr(measure, "ROOT", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["measure.py", "--text", "rga,fuguemax", "--repeat", "2",
+                                      "--seed", "5", "--label", "t"])
+    with pytest.raises(SystemExit) as stop:
+        measure.main()
+    assert stop.value.code == 0
+    assert calls == [("rga", 5), ("fuguemax", 5), ("rga", 6), ("fuguemax", 6)]
+    rows = list(csv.DictReader(open(tmp_path / "results" / "measure-t.csv")))
+    assert [r["text"] for r in rows] == ["rga", "fuguemax", "rga", "fuguemax"]
+    saved = json.load(open(tmp_path / "results" / "measure-t.json"))["runs"]
+    assert [r["text"] for r in saved] == ["rga", "fuguemax", "rga", "fuguemax"]
+
+
+def test_an_unknown_algorithm_is_refused(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["measure.py", "--text", "rga,nope"])
+    with pytest.raises(SystemExit) as stop:
+        measure.main()
+    assert "--text" in str(stop.value.code)
 
 
 def test_the_light_check_agrees_on_what_counts_as_converged():
