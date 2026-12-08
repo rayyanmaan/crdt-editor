@@ -1,8 +1,10 @@
 # crdt-editor
 
-A shared text editor where three replicas can edit the same document at the same time, even while the network between them is broken, and still end up with the same text. There is no server that decides the final version. Each replica keeps its own copy, applies edits right away, and sends them to the others.
+A shared text editor where 2 to 10 replicas (3 by default) can edit the same document at the same time, even while the network between them is broken, and still end up with the same text. There is no server that decides the final version. Each replica keeps its own copy, applies edits right away, and sends them to the others.
 
-I'm building this for IL18105 (Distributed Systems) at Minerva. The text can be stored three ways, picked when you start it: RGA (Roh et al., 2011), FugueMax (Weidner & Kleppmann, 2025), or a naive last-writer-wins version that's there to show what goes wrong without a CRDT.
+**Write-up:** https://rayyanmaan.github.io/crdt-editor/ explains the design, the failure tests and the results, with small interactive demos. Its source is in `docs/`.
+
+I built this for IL18105 (Distributed Systems) at Minerva. The text can be stored three ways, picked when you start it: RGA (Roh et al., 2011), FugueMax (Weidner & Kleppmann, 2025), or a naive last-writer-wins version that's there to show what goes wrong without a CRDT.
 
 ## Running it
 
@@ -29,7 +31,7 @@ By default the text uses RGA. To use another one, start with `python run.py --fr
 
 Each panel is one replica, showing its own view of things:
 
-- **Text.** Type into any replica with "Add to end" or "Add to start", or delete the last character with ⌫. The title says which algorithm is running. The line under the text shows how many edits it has applied from each replica, how many are waiting in its buffer, and how many deleted characters (tombstones) it is keeping. In last-writer-wins mode it shows which write the current text came from instead.
+- **Text.** Type into any replica with "Add to end" or "Add to start", or delete the last character with ⌫. The title says which algorithm is running. The line under the text shows how many edits it has applied from each replica, how many are waiting in its buffer, and how many deleted characters (tombstones) it is keeping. In last-writer-wins mode it shows which write the current text came from.
 - **Counter and set.** A shared counter (+1) and a shared set of words (Add, and × to remove). These were the first things I built, before the text.
 - **Peers.** What this replica thinks of the other two: "up", or "suspected" if it hasn't heard from them for 3 seconds.
 - **Kill / Restart.** Kill crashes the replica with SIGKILL. Restart brings it back with a new incarnation. It loads what it saved to disk, and catches up on anything else from the others. The panel shows how many text edits it loaded.
@@ -54,13 +56,13 @@ The network section at the top controls the links between replicas. Every messag
 
 - **Replicas** are separate processes. Each one sends to each peer over its own one-way websocket link, so the network can break one direction without the other.
 - **Counter and set** (G-Counter and OR-Set) send their whole state to every peer every second, and merging takes the max (counter) or the union (set). A lost message doesn't matter because the next one has everything.
-- **Text** works with operations instead. Every character gets a permanent ID (a Lamport timestamp plus the replica's name), and deleted characters stay as tombstones so later edits that point at them still work.
+- **Text** works with operations. Every character gets a permanent ID (a Lamport timestamp plus the replica's name), and deleted characters stay as tombstones so later edits that point at them still work.
   - **RGA** (`rga.py`): an insert says "put this right after character X". When two people insert at the same spot, the bigger ID goes first, and every replica compares IDs the same way, so they all pick the same order.
   - **FugueMax** (`fugue.py`): the text is a tree where each character is a left or right child of another, read in order. Typing makes the new character the right child of the one before it, unless that one already has right children, then the left child of the next one. Each run of typing becomes one branch, so two people typing at the same spot can't get mixed together, whichever direction they type in.
   - **Last-writer-wins** (`lww.py`): no operations at all. The whole text is one value with a stamp, sent every second, and the newest stamp replaces everything else.
 - **Algorithms never mix.** Every message says which one sent it, and each data folder records which one wrote it. Text from a different algorithm is refused before anything is saved.
-- **Getting edits everywhere.** Each edit is sent once. Every replica keeps a log of every edit from everyone. Each second, replicas swap version vectors (how many edits they have from each replica, counting only edits with no gaps) and send each other whatever is missing, up to 200 edits per message. A replica that gets a full message of 200 asks for more straight away instead of waiting for the next second, so a big backlog doesn't arrive at 200 edits a second. An edit that arrives before something it depends on waits in a buffer.
-- **Saving to disk** (`storage.py`). Every edit a replica accepts is written to disk and fsync'd before it's sent to anyone or confirmed, and so is every text op it receives. Text ops go in an append-only log, and the counter and set are saved whole. On restart the replica replays the log through the same causal layer, so a crash never loses an edit it said it accepted, even one nobody else got. If a crash cuts the last line of the log in half, that line is dropped, since that edit was never confirmed. A broken line anywhere else means the file was damaged, so the replica refuses to start rather than throw away the edits after it. A lock file stops two copies of the same replica from using one folder.
+- **Getting edits everywhere.** Each edit is sent once. Every replica keeps a log of every edit from everyone. Each second, replicas swap version vectors (how many edits they have from each replica, counting only edits with no gaps) and send each other whatever is missing, up to 200 edits per message. A replica that gets a full message of 200 asks for more straight away, without waiting for the next second, so a big backlog doesn't arrive at 200 edits a second. An edit that arrives before something it depends on waits in a buffer.
+- **Saving to disk** (`storage.py`). Every edit a replica accepts is written to disk and fsync'd before it's sent to anyone or confirmed, and so is every text op it receives. Text ops go in an append-only log, and the counter and set are saved whole. On restart the replica replays the log through the same causal layer, so a crash never loses an edit it said it accepted, even one nobody else got. If a crash cuts the last line of the log in half, that line is dropped, since that edit was never confirmed. A broken line anywhere else means the file was damaged, so the replica refuses to start, because skipping it would throw away the edits after it. A lock file stops two copies of the same replica from using one folder.
 - **The fake network** (`proxy.py`) runs inside `run.py`. Each link gets whole messages and decides whether to deliver, drop, duplicate or delay them.
 
 More detail is in the comments at the top of each file.
@@ -87,6 +89,7 @@ More detail is in the comments at the top of each file.
 | `config.py` | Ports, timings and limits |
 | `dashboard.html` | The dashboard page |
 | `tests/` | The tests |
+| `docs/` | The write-up website, served by GitHub Pages |
 
 ## Tests
 
@@ -94,7 +97,7 @@ More detail is in the comments at the top of each file.
 python -m pytest
 ```
 
-There are about 2,200 tests and they take around 8 minutes on my laptop. 9 of them need the real editing trace and are skipped, saying so, until you fetch it (see Real editing traces below). Most are unit tests of the CRDTs. The rest start real replica processes (and the real network) and break things on purpose: partitions, crashes, lost, duplicated and reordered messages. Those check that every edit ends up on every replica, not just that the texts match.
+There are about 2,200 tests and they take around 8 minutes on my laptop. 9 of them need the real editing trace and are skipped, saying so, until you fetch it (see Real editing traces below). Most are unit tests of the CRDTs. The rest start real replica processes (and the real network) and break things on purpose: partitions, crashes, lost, duplicated and reordered messages. Those check that every edit ends up on every replica, as well as that the texts match.
 
 The real-process text tests and the random tests below all run twice, once with RGA and once with FugueMax.
 
@@ -119,7 +122,7 @@ In every row all three replicas end up with the same text. That's the point: the
 
 ## Real editing traces
 
-To test with real typing rather than made-up edits, `traces.py` uses the editing traces collected by Joseph Gentle and Martin Kleppmann (https://github.com/josephg/editing-traces), licensed CC BY 4.0. They aren't stored in this repo; fetch one with:
+To test with real typing from actual people, `traces.py` uses the editing traces collected by Joseph Gentle and Martin Kleppmann (https://github.com/josephg/editing-traces), licensed CC BY 4.0. They aren't stored in this repo; fetch one with:
 
 ```
 python traces.py fetch friendsforever_flat
@@ -162,8 +165,8 @@ All 16 runs converged and passed the full check: every replica held exactly the 
 
 What the numbers say:
 - Each edit costs about 130 bytes per peer it's sent to with RGA and about 178 with FugueMax, at both sizes. FugueMax ops carry more fields (parent, side, right origin) than RGA's (the character before it).
-- Memory grows with everything ever typed, not with the visible text: at 106,000 edits a replica holds about 96,600 characters, about 9,600 of them deleted, plus the whole edit log.
-- The 106,000-edit runs are 4 people replaying the same real session into one document at once, a load test, not one real 100,000-edit session.
+- Memory grows with everything ever typed, deleted characters included: at 106,000 edits a replica holds about 96,600 characters, about 9,600 of them deleted, plus the whole edit log.
+- The 106,000-edit runs are 4 people replaying the same real session into one document at once, so it's a load test made from one real session.
 
 These are one laptop (Apple M-series, 16 GB, macOS, Python 3.9) running everything at once through a test proxy, on battery with Low Power Mode off. They describe this system on this machine and can't be compared with the Eg-walker paper's timings. The same runs with Low Power Mode on are kept as `results/measure-final-*-battery.*`: at 106,000 edits they took 3 to 19 s and got slower run after run.
 
@@ -179,5 +182,5 @@ These are one laptop (Apple M-series, 16 GB, macOS, Python 3.9) running everythi
 
 - A memory breakdown with `tracemalloc` (how much is the document, how much the edit log, how much Python's own overhead).
 - A throughput run at the highest edit rate the system takes. The measured runs feed edits at a fixed rate.
-- A single real trace of 100,000+ edits instead of 4 copies of a smaller one.
+- A single real trace of 100,000+ edits, to replace the 4 copies of a smaller one.
 - Snapshots, so a restarted replica doesn't replay its whole log, and a way to drop tombstones and old log entries once every replica has seen them.

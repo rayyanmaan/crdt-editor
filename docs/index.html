@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>crdt-editor: collaborative text editing without a server</title>
+<meta name="description" content="A collaborative text editor in Python where replicas sync directly, survive partitions and crashes, and always converge. Design, failure testing and results.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%232457c5'/%3E%3Ctext x='32' y='38.5' text-anchor='middle' font-family='Arial,Helvetica,sans-serif' font-weight='700' font-size='17' fill='%23fff' textLength='54' lengthAdjust='spacingAndGlyphs'%3ECRDTs%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="progress"></div>
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <a class="repo-tag" href="https://github.com/rayyanmaan/crdt-editor"><span>rayyanmaan /</span> crdt-editor</a>
+    <div class="spacer"></div>
+    <a class="chip-btn" href="https://github.com/rayyanmaan/crdt-editor">Code on GitHub</a>
+    <button class="chip-btn" id="themeBtn" aria-label="Switch light or dark mode">Theme</button>
+  </div>
+</div>
+
+<div class="layout">
+  <nav class="toc" aria-label="Contents">
+    <div class="toc-title">Contents</div>
+    <ol>
+      <li><a href="#motivation">Motivation</a></li>
+      <li><a href="#background">Background</a></li>
+      <li><a href="#design">How I built it</a></li>
+      <li><a href="#failures">Failure testing</a></li>
+      <li><a href="#correct">Converging vs correct</a></li>
+      <li><a href="#testing">Testing</a></li>
+      <li><a href="#results">Results</a></li>
+      <li><a href="#learned">What I learned</a></li>
+      <li><a href="#limits">Limitations</a></li>
+      <li><a href="#next">What I'd do next</a></li>
+      <li><a href="#end">Run it yourself</a></li>
+      <li><a href="#ai-use">AI statement</a></li>
+      <li><a href="#references">References</a></li>
+    </ol>
+  </nav>
+
+<main>
+
+<!-- ============================ HERO ============================ -->
+<header class="hero">
+  <h1>crdt-editor: collaborative text editing without a server</h1>
+  <p class="intro">This is a collaborative text editor I built in Python. Each copy of the document runs as its own program, and the copies send their edits straight to each other with no server in the middle. If the network splits or one copy crashes, the others keep working, and once they can reach each other again they all end up with the same text. I built two different text CRDTs, RGA and FugueMax, and tested the system by causing failures on purpose.</p>
+  <figure class="hero-video">
+    <div class="hv-frame">
+      <video id="heroVideo" src="img/hero.mp4" poster="img/hero-poster.jpg" autoplay muted loop playsinline aria-label="The real dashboard: three replicas, a network cut, both sides typing, healing, then a crash and restart"></video>
+      <button class="hv-btn" id="heroPause">Pause</button>
+    </div>
+    <figcaption>The system running with three replicas, a network cut and a crash.</figcaption>
+  </figure>
+  <p class="asterisk">* The small interactive demos on this page are simplified simulations written in JavaScript so they can run in a browser. The actual system is the Python code in the repo, where separate processes talk to each other over network sockets. All the screenshots, code and measurements on this page come from that Python system.</p>
+</header>
+
+<!-- ============================ MOTIVATION ============================ -->
+<section class="chapter" id="motivation">
+<h2>Motivation</h2>
+
+<p>I first came across CRDTs when a classmate suggested teaching them in one of their class sessions. I hadn't heard of them before, so I looked them up on my own and found that they solve a problem behind tools I use every day. Google Docs, Figma, Notion and Linear all let several people work on the same thing at once, and each of them has to decide what happens when two people's edits clash.</p>
+
+<p>Collaborative editing has always interested me. From the outside it looks simple because you type and the other person sees it, but once I looked at it through the distributed systems ideas from this course, it seemed a lot more complicated than I expected. Each person's copy is a replica, the network between them can fail, and the app still has to keep everyone's work. I wanted to understand how that works, so I made it my semester project, and building it myself helped me understand it much better than reading about it did.</p>
+
+<p>Most of these tools handle clashes with a central server that puts every edit in order. Figma, for example, settles a clash on any property of an object (a colour, a position, a font size) with <span class="term" title="Whichever change the server sees last replaces the others.">last-writer-wins</span>, which means the change its server sees last is the one that stays (<a class="cite" href="#ref-wallace2019">Wallace, 2019</a>). That works for a colour, but in text every character from everyone needs to survive. A <span class="term" title="Conflict-free replicated data type: a data structure designed so copies can be edited separately and always merge to the same result.">CRDT</span> is a way to keep every edit without a server deciding the order, so that is what I built.</p>
+
+<p>From the start, I wanted the system to guarantee two things. Every test, demo and measurement on this page checks these two guarantees.</p>
+
+<div class="promises">
+  <div class="promise"><b>1. Convergence</b><span>Once every replica has received the same edits, they all hold the same document, byte for byte.</span></div>
+  <div class="promise"><b>2. No lost edits</b><span>If a replica told someone their edit was accepted, that edit ends up on every replica, even if the replica crashed a moment later.</span></div>
+</div>
+
+</section>
+
+<!-- ============================ BACKGROUND ============================ -->
+<section class="chapter" id="background">
+<h2>Background on replication and CRDTs</h2>
+<p class="kicker">If you already know CAP and eventual consistency, you can skim this section.</p>
+
+<h3>Replicas</h3>
+<p>A <strong>replica</strong> is a full copy of the data that lives on a different machine, or in this project, in a different process. Apps keep replicas so people can keep working when one machine is slow, far away or broken. Your phone and your laptop each holding a copy of your notes is an example of this.</p>
+
+<p>Keeping the copies in agreement is hard because the network between them is unreliable. Messages can get lost, arrive late, arrive twice or arrive in a different order from the one they were sent in. Sometimes the network splits into two groups that can't reach each other at all. This is called a <strong>partition</strong>, and this project is designed around it.</p>
+
+<h3>The usual approach with a server</h3>
+<p>Most collaborative apps put a server in the middle. Every edit goes to the server, the server puts all the edits in one order, and everyone gets the server's version. Google Docs uses a technique called operational transformation, where the server also adjusts edits that were made on an older version of the document. Figma also uses a server, with the last-writer-wins rule from above.</p>
+
+<div class="widget topo">
+  <div class="widget-head"><span class="widget-title">Where do edits go?</span></div>
+  <p class="widget-sub">Switch between the designs and watch where one edit from A travels.</p>
+  <div class="controls">
+    <button class="btn small on" data-topo="server">With a server</button>
+    <button class="btn small" data-topo="p2p">No server (this project)</button>
+    <button class="btn small" data-topo="down">Server goes down</button>
+  </div>
+  <svg viewBox="0 0 520 250" id="topoSvg" aria-label="Diagram of replicas and a server"></svg>
+  <div class="out" id="topoOut"></div>
+</div>
+
+<p>A server makes things simpler because there is one order and you can always ask it what the document says. The downside is that nobody can safely edit while they can't reach it.</p>
+
+<h3>The CAP theorem</h3>
+<p>The <strong>CAP theorem</strong> says that when a network is partitioned, a replicated system has to choose between two things. It can stay <em>consistent</em> by refusing edits on at least one side, so no two copies ever disagree. Or it can stay <em>available</em> by letting both sides keep editing and accepting that they will disagree for a while.</p>
+<p>A text editor that stops you from typing whenever the Wi-Fi drops isn't very useful, so this project chooses availability. Both sides keep editing, and the system has to make sure they agree again once they can reach each other.</p>
+
+<h3>Where CRDTs come in</h3>
+<p>Getting the copies to agree again is the difficult part. If two copies changed while they were apart, they have to be merged without anyone choosing a winner. A <strong>CRDT</strong> (conflict-free replicated data type) is a data structure designed so that this merge always works. Its edits are built so that applying the same set of edits in any order gives the same result, which means there is never a conflict to settle and nobody has to be in charge.</p>
+<p>This guarantee is called <strong>strong eventual consistency</strong> (<a class="cite" href="#ref-shapiro2011">Shapiro et al., 2011</a>). Any two replicas that have received the same set of edits are in the same state, without a vote, a leader or undoing anything. This is the first of my two guarantees, and it only holds if every edit actually reaches every replica, so most of the work in this project went into making sure that happens.</p>
+
+<div class="callout">
+  <span class="label">In one line</span>
+  <p>A CRDT keeps accepting edits during a partition, and its data is designed so the copies can always be merged afterwards.</p>
+</div>
+
+<p>Before the text editor, I built two simpler CRDTs to learn how they work. The first is a G-Counter, a counter where each replica only increases its own slot and merging takes the biggest value for each slot. The second is an OR-Set, a set where, if one replica adds an item while another removes it at the same time, the add wins. You can find both in the repo and on the dashboard if you're interested, but this page focuses on the text editor, which is much harder to get right.</p>
+</section>
+
+<!-- ============================ DESIGN ============================ -->
+<section class="chapter" id="design">
+<h2>How I built it</h2>
+
+<p>Every replica is its own operating-system process, written in Python with <code>asyncio</code> and the <code>websockets</code> library. There are three by default (A, B and C), and the system can run anywhere from 2 to 10. They never share memory, so everything one replica knows about another came to it over a socket.</p>
+
+<div class="widget arch">
+  <div class="widget-head"><span class="widget-title">The architecture</span></div>
+  <p class="widget-sub">Click a replica, an arrow, the proxy label or the supervisor to see what it does.</p>
+  <svg viewBox="0 0 640 300" id="archSvg" aria-label="Architecture diagram"></svg>
+  <div class="out" id="archOut">Each arrow is its own one-way websocket connection, and every one goes through the proxy.</div>
+</div>
+
+<p>Three choices in this design are worth explaining.</p>
+<ul>
+  <li>Links are one-way. A→B and B→A are separate connections, because a network can fail in one direction only, for example when A can still reach B but B can't reach A. I wanted to be able to test that case.</li>
+  <li>Every message goes through a proxy, which is a small program that sits between the replicas and passes their messages on. I can tell it to cut a link, drop some messages, send some twice, delay them or change their order.</li>
+  <li>Replicas mark a peer as suspected and never as dead. They send each other a heartbeat every second and mark a peer as suspected after 3 seconds of silence. From the outside, a crashed peer and a peer behind a broken link look the same, so a replica never throws anything away because of a suspicion and keeps trying to reconnect.</li>
+</ul>
+
+<figure>
+  <img src="img/dashboard.png" width="2048" height="2387" alt="The dashboard: network controls at the top and three replica panels showing text, tombstones and peer status.">
+  <figcaption>The dashboard (click to zoom). Each panel shows one replica's own view, fetched from that process. The table at the top is the proxy.</figcaption>
+</figure>
+
+<h3>Giving characters IDs</h3>
+<p>The obvious way to send an edit is by position, for example "insert <code>s</code> at index 2". This breaks as soon as two replicas edit at once. If one replica types something earlier in the line, its index 2 no longer points at the same character as index 2 on the other replica. You can try it below.</p>
+
+<div class="widget" id="idDemo">
+  <div class="widget-head"><span class="widget-title">Positions vs IDs</span></div>
+  <p class="widget-sub">Both replicas start with <span class="mono">ct</span>. At the same time, A types <span class="mono">a</span> to make "cat", and B types <span class="mono">s</span> at the end to make "cts". Pick how they send each other their edits.</p>
+  <div class="controls">
+    <button class="btn small" data-mode="index">Send edits as positions</button>
+    <button class="btn small" data-mode="id">Send edits as IDs</button>
+    <button class="btn small" data-mode="reset">Reset</button>
+  </div>
+  <div class="reps" id="idReps"></div>
+  <div class="out" id="idOut">Pick how the edits are sent.</div>
+</div>
+
+<p>So in a text CRDT, every character gets an ID that never changes and is never reused. In my code an ID is a pair made of a <strong>Lamport timestamp</strong> and the name of the replica that typed the character. The Lamport timestamp is a counter that is always one more than the biggest counter this replica has seen. An insert then says "put this character right after the character with ID X". Positions shift when other people type, but IDs stay the same.</p>
+
+<p>Deletes also use IDs. A deleted character stays in the structure as an invisible <strong>tombstone</strong>, because someone else might be inserting right after that character at the same moment, and if it were removed, their insert would point at nothing.</p>
+
+<h3>Two ways to order characters</h3>
+<p>RGA (<a class="cite" href="#ref-roh2011">Roh et al., 2011</a>) keeps the text as a list. If two replicas both insert right after the same character at the same time, both new characters want the same spot. RGA breaks the tie by putting the one with the bigger ID first. Every replica compares IDs in the same way, so every replica picks the same order no matter which insert it heard about first.</p>
+
+<p>Here is the insert function from <code>rga.py</code>.</p>
+
+<div class="code" data-file="rga.py" data-start="150" data-link="https://github.com/rayyanmaan/crdt-editor/blob/main/rga.py#L150-L181" data-hl="160,161,172,173,174,175,176">
+<pre>    def _insert(self, id, after, char):
+        if id in self.by_id:
+            existing = self.by_id[id]
+            if (existing.after, existing.char) != (after, char):
+                # Two different inserts with one id: replicas that got them in
+                # different orders would keep different ones and never agree.
+                # IDs must be unique and an op never changes, so this is a bug
+                # or a misbehaving peer. Refuse it loudly.
+                raise ValueError(f"conflicting duplicate of insert {id}")
+            return  # seen it already
+        if after not in self.by_id:
+            raise MissingDependency(f"insert {id} goes after {after}, which isn't here yet")
+
+        # Keep the clock ahead of every ID we've seen, so our next insert gets
+        # a bigger lamport number than anything we know about.
+        self.clock = max(self.clock, id[0])
+
+        # Start just after `after`, skip every node with a bigger ID, and stop
+        # at the first one with a smaller ID. The skipped nodes are inserts at
+        # this same spot that win the tie-break, plus everything typed after
+        # them (which has even bigger IDs). The module docstring explains why
+        # this gives the same order whatever order the ops arrive in.
+        prev = self.by_id[after]
+        for following in self.nodes.following(prev):
+            if following.id &lt; id:
+                break
+            prev = following</pre>
+</div>
+<p class="code-note">The highlighted lines refuse an insert whose anchor isn't here yet, then skip past every bigger ID and stop at the first smaller one. The out-of-order test further down explains the first part.</p>
+
+<h4>Why this always converges</h4>
+<p>Where an insert ends up depends on two things, which character it is anchored to and how its ID compares with other characters anchored to the same spot. Neither of these depends on when the insert arrives, so two inserts give the same result in either order. A delete only sets a flag on one character, and that character never moves, so deletes don't disturb inserts. Deleting the same character twice has the same effect as deleting it once. The one thing that does depend on order is that the anchor has to exist before an insert can use it. Causal delivery handles that, and it comes up again in the out-of-order test below.</p>
+
+<p>FugueMax (<a class="cite" href="#ref-weidner2025">Weidner &amp; Kleppmann, 2025</a>) stores the text as a tree. A new character becomes the right child of the character before it, and if that character already has a right child, the new one becomes the left child of the next character. Reading the tree in order gives the text. Because of this, one person's run of typing becomes one branch, and two people typing at the same spot end up in separate branches. The last failure test below shows why that matters.</p>
+
+<p>Both algorithms sit behind the same small interface, so the network, buffer and disk code work the same way with either one. You pick one with <code>CRDT_TEXT=rga</code> or <code>CRDT_TEXT=fuguemax</code>.</p>
+
+<h3>What's on disk</h3>
+<p>Each replica has its own folder, <code>data/A/</code>, <code>data/B/</code> and so on, and this folder is where the replica stores everything. There is no separate database. The main file is <code>ops.log</code>, which holds every edit the replica has made or received, one JSON line per edit. New lines are only ever added at the end, and on restart the replica reads the file back and rebuilds the document. You can click each part of the line below to see what it means.</p>
+
+<div class="widget">
+  <div class="widget-head"><span class="widget-title">One line of ops.log</span></div>
+  <p class="widget-sub">Hover over or click any part of the line.</p>
+  <div class="walline" id="walLine"></div>
+  <div class="out wal-explain" id="walOut">Every line is one edit, wrapped in an "envelope" that says who made it and in what order.</div>
+</div>
+
+<p>Next to it are three small files.</p>
+<ul>
+  <li><code>meta.json</code> records which algorithm wrote the folder, so a replica started with the wrong algorithm refuses to start and doesn't misread the log.</li>
+  <li><code>state.json</code> holds the counter and the set.</li>
+  <li><code>incarnation</code> is a number that goes up on every restart, so a restarted replica never reuses an ID it already used.</li>
+</ul>
+
+<h3>How the code is laid out</h3>
+<div class="widget">
+  <div class="widget-head"><span class="widget-title">The repo, file by file</span></div>
+  <p class="widget-sub">Click a file to see what it does.</p>
+  <div class="filemap">
+    <ul class="files" id="fileList"></ul>
+    <div class="file-detail" id="fileDetail"></div>
+  </div>
+</div>
+</section>
+
+<!-- ============================ FAILURES ============================ -->
+<section class="chapter" id="failures">
+<h2>Failure testing</h2>
+<p>I wanted to check that the system keeps both guarantees when things go wrong. So I caused failures on purpose, with each replica running as its own process, and checked both guarantees afterwards. Here are five key ones.</p>
+
+<!-- ---------- partition ---------- -->
+<div class="attack" id="attack-partition">
+  <h3>Cut the network in half</h3>
+  <div class="attack-grid">
+    <div><b>What I did</b>Cut A off from B and C, to check that both sides can keep editing and still end up with the same text. A added " on the mat" while B changed "sat" to "slept".</div>
+    <div><b>What happened</b>While they were cut off, A and B showed different text. Within a few seconds of healing, all three showed "The cat slept on the mat".</div>
+  </div>
+  <p>Drag the blue handle to compare the dashboard during the partition and after healing.</p>
+  <div class="compare" id="cmpPartition">
+    <img src="img/partitioned.png" width="2048" height="642" draggable="false" alt="During the partition: A shows 'The cat sat on the mat', B and C show 'The cat slept'.">
+    <img class="after" src="img/healed.png" width="2048" height="642" draggable="false" alt="After healing: all three show 'The cat slept on the mat'.">
+    <div class="handle"><div class="knob" role="slider" tabindex="0" aria-label="Compare partitioned and healed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i></i><i></i></div></div>
+  </div>
+  <div class="compare-tags"><span>← During the partition</span><span>After healing →</span></div>
+  <figcaption>During the partition, A shows "sat on the mat", B and C show "slept", and A marks both peers as <span class="pill warn">suspected</span>. After healing, all three agree, and the three deleted letters of "sat" are kept as tombstones.</figcaption>
+
+  <h4>How it heals</h4>
+  <p>Edits sent across the cut are lost, and nothing resends them one by one. Each replica keeps a <strong>version vector</strong> (a short summary of which edits it has). For each replica, it says how many of that replica's edits it holds with no gaps. Every second, each replica sends its version vector to its peers. From the other side's vector, a replica can work out which edits the other one is missing and send them, up to 200 per message. This background repair is called <strong>anti-entropy</strong>, and you can fiddle with it below.</p>
+
+  <div class="widget" id="vvDemo">
+    <div class="widget-head"><span class="widget-title">What does each side need to send?</span></div>
+    <p class="widget-sub">Use the plus and minus buttons to change what each replica has. Each number means "I have this replica's edits 1 to N". Then run a sync round.</p>
+    <div class="vv-grid" id="vvGrid"></div>
+    <div class="out" id="vvOut"></div>
+    <div class="controls"><button class="btn small primary" id="vvSync">Run one sync round</button></div>
+  </div>
+
+  <p>Because of this, a lost message only leaves a gap that the next exchange fills in. It also means the cost of a repair depends on how much was missed, and the size of the document doesn't matter.</p>
+</div>
+
+<div class="meme" data-gif="https://media.giphy.com/media/5SZbP8aVgl35XeGCHJ/giphy.gif" data-w="500" data-h="500" data-page="https://giphy.com/gifs/netflix-roronoa-zoro-mackenyu-did-i-miss-something-5SZbP8aVgl35XeGCHJ" data-caption="Replica A after 20 seconds cut off, sending its version vector"></div>
+
+<!-- ---------- crash ---------- -->
+<div class="attack" id="attack-crash">
+  <h3>Kill a replica mid-sentence</h3>
+  <div class="attack-grid">
+    <div><b>What I did</b>Killed C with SIGKILL, which stops a process instantly with no chance to clean up, to check that a crashed replica loses nothing. I kept typing on A, then restarted C.</div>
+    <div><b>What happened</b>C reloaded its own edits from disk, caught up on the "!" it missed, and was back in sync within a few seconds.</div>
+  </div>
+  <div class="tabs" data-tabs="crash">
+    <button class="tab on" data-src="img/killed.png" data-cap="C is down. A and B carry on and add &quot;!&quot;. They mark C as suspected.">C killed</button>
+    <button class="tab" data-src="img/restarted.png" data-cap="C restarted with a new incarnation number, reloaded its log and caught up from its peers.">C restarted</button>
+  </div>
+  <figure style="margin-top:0"><img id="crashImg" src="img/killed.png" width="2048" height="642" alt="Dashboard after killing C"><figcaption id="crashCap">C is down. A and B carry on and add "!". They mark C as suspected.</figcaption></figure>
+
+  <h4>Saving edits before sharing them</h4>
+  <p>Each replica writes every edit to <code>ops.log</code> and flushes it to disk with <code>fsync</code> before it sends the edit to anyone or tells the user it was accepted. This is called a <strong>write-ahead log</strong>. If a replica confirmed an edit and then lost it in a crash, the second guarantee would be broken. In the demo below you can crash a replica after any step and see what survives in each order.</p>
+
+  <div class="widget" id="walDemo">
+    <div class="widget-head"><span class="widget-title">Crash it at any step</span></div>
+    <p class="widget-sub">Pick an order, then press "Crash after this" under any step to see what survives.</p>
+    <div class="controls">
+      <button class="btn small on" data-order="safe">Save first (what I built)</button>
+      <button class="btn small" data-order="unsafe">Reply first</button>
+    </div>
+    <div class="steps" id="walSteps"></div>
+    <div class="out" id="walResult">Press "Crash after this" under any step.</div>
+  </div>
+
+  <p>In the code, the disk write comes first and there is no <code>await</code> between it and the send, so nothing else can run in between.</p>
+  <div class="code" data-file="replica.py" data-start="408" data-link="https://github.com/rayyanmaan/crdt-editor/blob/main/replica.py#L408-L414" data-hl="411">
+<pre>        envelopes = [self.text.insert(index + i, ch) for i, ch in enumerate(text)]
+        # On disk before anyone hears about it. Nothing can send these ops
+        # before this line: there's no await in between.
+        self.durably(self.storage.append_ops, envelopes)
+        self.text.wake()  # only now, once the whole edit is in and saved
+        self.broadcast_ops(envelopes)
+        return self.edited(ops=envelopes)</pre>
+  </div>
+  <div class="code" data-file="storage.py" data-start="183" data-link="https://github.com/rayyanmaan/crdt-editor/blob/main/storage.py#L183-L190" data-hl="190">
+<pre>    def append_ops(self, envelopes):
+        """Add ops to the log and wait until the disk has them."""
+        if not envelopes:
+            return
+        lines = b"".join(json.dumps(e, sort_keys=True).encode() + b"\n" for e in envelopes)
+        self.ops_file.write(lines)
+        self.ops_file.flush()  # from Python's buffer to the operating system
+        os.fsync(self.ops_file.fileno())  # from the operating system to the disk</pre>
+  </div>
+  <p>Two more details make restarts safe. If a crash happened halfway through writing a line, that half line is cut off on restart, which is fine because that edit was never confirmed to anyone. A broken line anywhere else means the file was damaged, so the replica refuses to start, because skipping the line would quietly drop every edit after it. Every restart also gets a new <strong>incarnation</strong> number that becomes part of the replica's name, so nothing a restarted replica creates can clash with something it made before the crash.</p>
+  <p>On macOS, a drive can keep data in its own cache after <code>fsync</code> returns. So a killed process loses nothing, but a sudden power cut could lose the last few edits.</p>
+</div>
+
+<!-- ---------- out of order ---------- -->
+<div class="attack" id="attack-order">
+  <h3>Deliver messages out of order</h3>
+  <div class="attack-grid">
+    <div><b>What I did</b>Set the proxy to reorder messages, so a replica could hear "insert after X" before it heard about X. I wanted to see whether the causal buffer holds early edits back until they can be applied.</div>
+    <div><b>What happened</b>With the buffer on, it always worked. With it off, the replicas disagreed and never recovered.</div>
+  </div>
+  <p>This is called <strong>causal delivery</strong>, which means an edit is only applied once everything it depends on has been applied. An edit that arrives too early waits in a buffer, and the buffer is checked again every time something new is applied. I added a switch to turn the buffer off so I could see what breaks. In the demo, A types "cat" and the network shuffles the three edits on the way to C.</p>
+
+  <div class="widget" id="orderDemo">
+    <div class="widget-head"><span class="widget-title">Turn the causal buffer off</span></div>
+    <p class="widget-sub">A sends three edits, <span class="mono">c</span> after the start, <span class="mono">a</span> after <span class="mono">c</span> and <span class="mono">t</span> after <span class="mono">a</span>. B gets them in order and C gets them shuffled. Press "Deliver next message" until all three arrive, then try again with the buffer off.</p>
+    <div class="controls">
+      <button class="btn small on" data-buf="on">Buffer on</button>
+      <button class="btn small" data-buf="off">Buffer off</button>
+      <span style="flex:1"></span>
+      <button class="btn small" id="orderShuffle">Shuffle again</button>
+      <button class="btn small primary" id="orderStep">Deliver next message</button>
+    </div>
+    <div class="reps" id="orderReps"></div>
+    <div style="margin-top:10px"><div class="small" style="font-size:13px;color:var(--muted);margin-bottom:4px">Order of arrival at C</div><div class="msgs" id="orderMsgs"></div></div>
+    <div class="out" id="orderOut">Press "Deliver next message".</div>
+  </div>
+
+  <p>With the buffer off, my code does what a simple system would do and puts an insert with a missing anchor at the start of the document. Once a character is in the wrong place, later edits can't move it, so C stays wrong even after every message has arrived. This showed me that convergence depends on how edits are delivered as well as on the CRDT. The maths behind the CRDT assumes edits arrive in causal order, and another part of the system has to make that true.</p>
+
+  <div class="code" data-file="causal.py" data-start="120" data-link="https://github.com/rayyanmaan/crdt-editor/blob/main/causal.py#L120-L141" data-hl="125,126,130,137,138">
+<pre>    def receive(self, envelope):
+        """Take an op from the network. Duplicates are ignored. Returns how
+        many ops got applied as a result (this one and any it unblocked)."""
+        self.validate_envelope(envelope)
+        origin, seq = envelope["origin"], envelope["seq"]
+        known = self.log.get(origin, {}).get(seq)
+        if known is not None:
+            if known != envelope:
+                # The same (origin, seq) with different content: a bug or a
+                # misbehaving peer. Replicas would disagree about which is real.
+                raise ValueError(f"conflicting duplicate of op {origin}:{seq}")
+            return 0
+        self._logged(envelope)
+
+        if not self.causal:
+            self._apply_without_waiting(envelope)
+            return 1
+        self.buffer[(origin, seq)] = envelope
+        applied = self._drain()</pre>
+  </div>
+  <p class="code-note">Every incoming edit goes into the buffer, and <code>_drain()</code> applies whatever has become ready. The <code>if not self.causal</code> branch is the off switch from the demo above.</p>
+</div>
+
+<!-- ---------- lost and duplicated ---------- -->
+<div class="attack" id="attack-dup">
+  <h3>Lose some messages and send others twice</h3>
+  <div class="attack-grid">
+    <div><b>What I did</b>Set links to drop some messages and send others twice, to check that lost edits get sent again and that receiving an edit twice changes nothing.</div>
+    <div><b>What happened</b>Every edit was applied exactly once on every replica.</div>
+  </div>
+  <p>This combination is called <strong>at-least-once delivery</strong> with <strong>idempotence</strong>. Making sure each message arrives exactly once is very hard over an unreliable network. So the system keeps resending until the edit has definitely arrived, and it makes sure that receiving the same edit again does nothing. Every edit has a unique <code>(origin, seq)</code> pair, meaning the replica that made it and its number, and an edit that is already in the log is ignored.</p>
+
+  <div class="widget" id="lossDemo">
+    <div class="widget-head"><span class="widget-title">Messages that get lost or arrive twice</span></div>
+    <p class="widget-sub">A sends its edits #1 to #12 to B. On the way, some messages get lost and some arrive twice. Use the sliders to choose how often each happens, press send, and then run anti-entropy until B has all 12.</p>
+    <div class="controls">
+      <label style="font-size:14px">Lost <input type="range" id="lossDrop" min="0" max="60" value="30"> <span id="lossDropV" class="mono">30%</span></label>
+      <label style="font-size:14px">Sent twice <input type="range" id="lossDup" min="0" max="60" value="25"> <span id="lossDupV" class="mono">25%</span></label>
+    </div>
+    <div class="controls">
+      <button class="btn small primary" id="lossSend">Send edits 1 to 12</button>
+      <button class="btn small" id="lossRepair" disabled>Run anti-entropy</button>
+    </div>
+    <div class="msgs" id="lossMsgs"></div>
+    <div class="out" id="lossOut">Press send.</div>
+  </div>
+</div>
+
+<!-- ---------- interleaving ---------- -->
+<div class="attack" id="attack-interleave">
+  <h3>Two people type backwards at the same spot</h3>
+  <div class="attack-grid">
+    <div><b>What I did</b>Cut A off. A typed "ab" backwards, b first and then a in front of it, and B typed "xy" the same way. Then I healed the network. This is the case where RGA is known to mix words together, and I wanted to reproduce it.</div>
+    <div><b>What happened</b>RGA gave <strong>"xayb"</strong>. All three replicas agreed on it, but the two words were mixed together.</div>
+  </div>
+
+  <div class="widget" id="rgaDemo">
+    <div class="widget-head"><span class="widget-title">RGA, one insert at a time</span></div>
+    <p class="widget-sub">This runs the same insert rule as <code>rga.py</code>. Press "Apply next insert" to add one letter at a time, then pick another delivery order and see that the result is the same.</p>
+    <div class="controls">
+      <button class="btn small on" data-rorder="AB">A's edits first</button>
+      <button class="btn small" data-rorder="BA">B's edits first</button>
+      <button class="btn small" data-rorder="mix">Mixed</button>
+      <span style="flex:1"></span>
+      <button class="btn small" id="rgaReset">Reset</button>
+      <button class="btn small primary" id="rgaStep">Apply next insert</button>
+    </div>
+    <div class="msgs" id="rgaQueue" style="margin-bottom:12px"></div>
+    <div class="chars" id="rgaChars"></div>
+    <div class="legend"><span><i style="background:var(--rga)"></i>typed by A</span><span><i style="background:var(--fugue)"></i>typed by B</span><span>Numbers under each letter are its ID</span></div>
+    <div class="out" id="rgaOut">Press "Apply next insert".</div>
+  </div>
+
+  <p>This only happens when typing backwards. When you type forwards, each new letter is anchored to the letter you just typed, so each person's word forms its own chain and stays together. When you type backwards, every letter is anchored to the same spot, and RGA sorts all of them together by ID. This is the <strong>interleaving anomaly</strong> described by <a class="cite" href="#ref-kleppmann2019a">Kleppmann, Gomes, et al. (2019)</a>. It's rare in normal typing, but it can happen, for example when two people add items at the top of the same list.</p>
+
+  <p>FugueMax avoids this because of how it builds its tree. When A types b and then types a in front of it, a becomes the left child of b, so A's two letters sit together in one small branch. B's letters x and y form a separate branch in the same way. To get the text, the tree is read one branch at a time, and a whole branch is read before moving on to the next one. So A's letters come out together, B's letters come out together, and the words can't mix.</p>
+
+  <div class="widget tree">
+    <div class="widget-head"><span class="widget-title">The same four letters in FugueMax's tree</span></div>
+    <svg viewBox="0 0 460 210" id="treeSvg" aria-label="FugueMax tree"></svg>
+    <p class="widget-sub" style="margin:8px 0 0;text-align:center">A left child comes before its parent and a right child comes after it. Reading the tree that way gives a, b, x, y, so each person's word stays in one piece.</p>
+  </div>
+
+  <div class="tabs" data-tabs="interleave">
+    <button class="tab on" data-src="img/rga-xayb.png" data-cap="RGA on the Python system. All three replicas agree on &quot;xayb&quot;.">RGA</button>
+    <button class="tab" data-src="img/fugue-abxy.png" data-cap="FugueMax with the same steps. All three agree on &quot;abxy&quot;.">FugueMax</button>
+  </div>
+  <figure style="margin-top:0"><img id="interleaveImg" src="img/rga-xayb.png" width="2048" height="404" alt="RGA result: xayb on all three replicas"><figcaption id="interleaveCap">RGA on the Python system. All three replicas agree on "xayb".</figcaption></figure>
+</div>
+
+<div class="meme" data-gif="https://media.giphy.com/media/QMHoU66sBXqqLqYvGO/giphy.gif" data-w="480" data-h="270" data-page="https://giphy.com/gifs/this-is-fine-QMHoU66sBXqqLqYvGO" data-caption="All three replicas, agreeing on &quot;xayb&quot;"></div>
+</section>
+
+<!-- ============================ CORRECT ============================ -->
+<section class="chapter" id="correct">
+<h2>Converging is not the same as correct</h2>
+<p>To compare the algorithms, I ran the same scenarios on three versions of the system, RGA, FugueMax and a simple <strong>last-writer-wins</strong> version. The last one treats the whole text as one value with a timestamp, and the newest value replaces everything, which is the same rule Figma uses for a colour. Each scenario runs with separate processes through the proxy and then heals. Then it checks every piece of text someone typed, to see whether it was kept as typed, mixed up with someone else's text, or lost.</p>
+
+<div class="widget">
+  <div class="widget-head"><span class="widget-title">Same scenarios, three algorithms</span></div>
+  <p class="widget-sub">Click a scenario to see what happened in it.</p>
+  <div class="table-wrap">
+  <table class="cmp" id="cmpTable">
+    <colgroup><col class="c-scn"><col><col><col></colgroup>
+    <thead><tr><th>Scenario</th><th style="color:var(--rga)">RGA</th><th style="color:var(--fugue)">FugueMax</th><th>Last-writer-wins</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  </div>
+  <div class="out" id="cmpOut"></div>
+</div>
+
+<p>The correctness property in the CRDT papers is <em>convergence</em>, which means everyone ends up with the same text. That is needed, but users also care that the result is what they meant, and the table shows three different levels of this. Last-writer-wins converges but loses work. RGA converges and keeps every letter, but it can mix letters from different people together. FugueMax converges, keeps every letter and keeps each person's run of typing together, which the Fugue paper calls <strong>maximal non-interleaving</strong>. So converging is only the first requirement, and a useful editor also has to keep what each person typed in the order they typed it.</p>
+</section>
+
+<!-- ============================ TESTING ============================ -->
+<section class="chapter" id="testing">
+<h2>Testing</h2>
+
+<div class="stats">
+  <div class="stat"><div class="v">2,200</div><div class="l">automated tests, roughly</div></div>
+  <div class="stat"><div class="v">8 min</div><div class="l">to run the full suite on my laptop</div></div>
+  <div class="stat"><div class="v">43</div><div class="l">commits since Sep 30</div></div>
+</div>
+
+<p>Three replicas showing the same text doesn't prove that nothing was lost, since they could all be missing the same edit. So most of the tests that use separate processes keep their own list of every edit that got an "accepted" reply, and at the end they check that every one of those edits is on every replica. This tests the second guarantee directly.</p>
+
+<h3>Random histories with Hypothesis</h3>
+<p>Failure cases I write by hand only find the bugs I already thought of. So I also used <strong>Hypothesis</strong>, a Python library for property-based testing, which means it makes up lots of random test cases and checks that a rule holds in all of them. It generates random histories on three replicas with random edits, messages delivered in any order, lost or delivered twice, and replicas crashing and restarting from disk in between. Right after each restart, the test checks that the replica got everything back from its own disk before any peer could help. At the end it heals everything and checks both guarantees. The demo below shows the kind of history it makes.</p>
+
+<div class="widget" id="hypoDemo">
+  <div class="widget-head"><span class="widget-title">A random history, like Hypothesis generates</span></div>
+  <p class="widget-sub">Press "Generate a history" a few times, then "Shrink it" to see what shrinking means.</p>
+  <div class="controls"><button class="btn small primary" id="hypoGen">Generate a history</button><button class="btn small" id="hypoShrink" disabled>Shrink it</button></div>
+  <ol class="hist" id="hypoList"></ol>
+  <div class="out" id="hypoOut">Each history is a few dozen random steps. Hypothesis runs hundreds of them.</div>
+</div>
+<p>When a random history fails, Hypothesis <strong>shrinks</strong> it. It keeps removing steps while the test still fails, until it finds a short history that shows the bug. A long failing history usually shrinks to a few steps that are easy to read.</p>
+
+<h3>A bug in pasting text</h3>
+<p>One bug only showed up when two parts of the code worked together. After I made the causal buffer faster, a replica started checking its buffer after every character it typed. Suppose someone pastes several characters while the buffer is holding a delete from another replica, and that delete is for one of the characters just typed. The delete would run in the middle of the paste, the next character's position would no longer exist, and the paste would stop halfway. The characters added so far were in memory but had not been saved to disk, which breaks the second guarantee.</p>
+<p>A review of the whole milestone found it. The fix is to check the buffer only once, after the whole edit has been added and saved. In the <code>replica.py</code> code in the crash test above, that is the <code>self.text.wake()</code> line, which comes right after the write to disk. Waiting edits from other replicas now run after the paste is complete and safely on disk. There is also a test that pastes text while a delete is waiting, restarts the replica and checks that the whole paste came back.</p>
+</section>
+
+<!-- ============================ RESULTS ============================ -->
+<section class="chapter" id="results">
+<h2>Results at 106,000 edits</h2>
+
+<p>After the small demos, the last step was to check that the system keeps both guarantees under heavy load and to measure what it costs.</p>
+
+<div class="callout">
+  <span class="label">TL;DR</span>
+  <p>With 5 replicas, about 106,000 edits, a network split and a crash, every run ended with all replicas identical and no accepted edit lost. Healing took about 2.4 seconds. The cost shows up in memory and network traffic, because the system keeps every character ever typed and each one-letter edit takes about 130 bytes to send.</p>
+</div>
+
+<h3>The test</h3>
+<p>For realistic typing I used a recording of two people writing a document together, called <code>friendsforever_flat</code>, from the Eg-walker dataset (<a class="cite" href="#ref-gentle2024">Gentle &amp; Kleppmann, 2024</a>). It has 26,078 edits, with 23,720 characters typed and 2,358 deleted. Before trusting my copy of it, I replayed it in two separate ways, once into a plain Python string and once through each CRDT, and checked that the two matched after every edit.</p>
+<p>Each run uses 5 replicas. The recording is typed into one replica at 2,000 edits per second, while a bot types 10 random edits per second into each of the other four. Failures then happen on a fixed schedule, which you can step through below.</p>
+
+<div class="widget">
+  <div class="widget-head"><span class="widget-title">One measured run</span></div>
+  <p class="widget-sub">Press play to step through what happens during a run.</p>
+  <div class="runline" id="runline">
+    <div class="track"><div class="fill" id="runFill"></div></div>
+  </div>
+  <div class="controls"><button class="btn small primary" id="runPlay">Play the run</button></div>
+  <div class="out" id="runOut">Load starts with 5 replicas, all connected.</div>
+</div>
+
+<p>To get past 100,000 edits, I fed the recording in four times at once, as if four people were replaying it together. So the big runs are a stress test made of four copies of one recorded session. RGA and FugueMax took turns run by run with the same random choices, so the comparison between them is fair.</p>
+
+<div class="stats">
+  <div class="stat"><div class="v">16 / 16</div><div class="l">runs where every replica ended identical</div></div>
+  <div class="stat"><div class="v">0</div><div class="l">accepted edits lost in any run</div></div>
+  <div class="stat"><div class="v">106,223</div><div class="l">accepted edits in the biggest run</div></div>
+  <div class="stat"><div class="v">2.4 s</div><div class="l">for RGA replicas to agree again after healing</div></div>
+</div>
+
+<h3>How long it takes to agree again</h3>
+<div class="chart-card" id="chartConv">
+  <h4>Time to converge after the partition heals</h4>
+  <div class="sub">Each dot is one run. The line is the middle value. Hover a dot for the details.</div>
+  <div class="chart-legend"><span style="--c:var(--rga)">RGA</span><span style="--c:var(--fugue)">FugueMax</span></div>
+  <div class="chart"></div>
+  <button class="table-toggle">Show as a table</button><div class="table-wrap" hidden></div>
+</div>
+<p>Once the network is fixed, the replicas need about a second and a half to agree at 26,500 edits and about two and a half seconds at 106,000. Four times the edits took less than twice as long. Part of the time is a fixed wait while links reconnect and the next once-a-second sync comes round, and after that the replicas only send what the other side missed. The runs were also very consistent, and the dots sit close together.</p>
+
+<h3>How much memory it uses</h3>
+<div class="chart-card" id="chartMem">
+  <h4>Peak memory per replica</h4>
+  <div class="sub">The middle value of the runs, in MiB. Hover a bar for the details.</div>
+  <div class="chart-legend"><span style="--c:var(--rga)">RGA</span><span style="--c:var(--fugue)">FugueMax</span></div>
+  <div class="chart"></div>
+  <button class="table-toggle">Show as a table</button><div class="table-wrap" hidden></div>
+</div>
+<p>Memory grows with everything ever typed, because deleted characters stay as tombstones and every replica also keeps a log of every edit. At the end of the big runs each replica held about 96,600 characters, and about 9,600 of them were tombstones. That works out to roughly 1.7 KiB per edit, and most of it is Python's own overhead and the log. This is the tombstone cost I said in my proposal I would measure. FugueMax uses more because its tree stores more for each character. Eg-walker (<a class="cite" href="#ref-gentle2025">Gentle &amp; Kleppmann, 2025</a>) is designed to avoid this cost.</p>
+
+<h3>How much it sends over the network</h3>
+<div class="chart-card" id="chartBytes">
+  <h4>Network traffic per edit</h4>
+  <div class="sub">Bytes sent for each edit, to each peer. Middle value of the runs. Hover a bar for the details.</div>
+  <div class="chart-legend"><span style="--c:var(--rga)">RGA</span><span style="--c:var(--fugue)">FugueMax</span></div>
+  <div class="chart"></div>
+  <button class="table-toggle">Show as a table</button><div class="table-wrap" hidden></div>
+</div>
+<p>Typing one letter costs about 130 bytes per peer with RGA and about 177 with FugueMax, and that stays the same whether the document is small or big. That's a lot for one letter, because each edit is sent as readable JSON with its full ID and the ID of the character it goes after. FugueMax sends more because each insert also says which side of its parent it goes on and carries one more ID. A finished editor product would pack this into a much smaller binary format.</p>
+
+<h3>Making it fast enough to measure</h3>
+<p>My first version was too slow for these tests. To find a position in the document, it walked through every character from the start, so each insert got slower as the document grew. I changed it to store the document in blocks of a few hundred characters, where each block knows how many visible characters it holds. To find a position, the code now skips over whole blocks and only walks through the one block it needs. The chart shows the difference.</p>
+<div class="chart-card" id="chartPerf">
+  <h4>Time to type N characters at the end of the document</h4>
+  <div class="sub">RGA, in seconds. Lower is better. Hover a point for the details.</div>
+  <div class="chart-legend"><span style="--c:var(--muted)">Walking every character</span><span style="--c:var(--rga)">Split into blocks</span></div>
+  <div class="chart"></div>
+  <button class="table-toggle">Show as a table</button><div class="table-wrap" hidden></div>
+</div>
+<p>When it walked every character, doubling the length of the document made typing about four times slower, and 32,000 characters took 20 seconds. With blocks, the same thing takes 1.2 seconds, and doubling the length only doubles the time.</p>
+
+<h3>Low Power Mode and my first runs</h3>
+<p>My first full set of 106,000-edit runs got slower every round. RGA went from 3.4 to 6.3 to 9.8 seconds, and one FugueMax run took almost 19. The restart time helped me find the cause. A restart is one process reading its own log from disk with no network involved, and it had gone from 1.3 to over 3 seconds, so the slowdown had to come from the laptop itself. The laptop was on battery with Low Power Mode on.</p>
+<p>Low Power Mode is a macOS setting that saves battery by making the processor run slower. Almost everything in this test is processor work in Python, such as reading and writing JSON, finding positions in the document and writing the log. So a slower processor made every step slower, and with five replicas and the proxy all sharing one laptop, the delays added up.</p>
+<div class="chart-card" id="chartLPM">
+  <h4>Same runs, Low Power Mode on vs off</h4>
+  <div class="sub">106,000 edits, time to converge after healing, in the order the runs happened. Hover a point for the details.</div>
+  <div class="chart-legend"><span style="--c:var(--rga)">RGA</span><span style="--c:var(--fugue)">FugueMax</span><span style="--c:var(--muted)">dashed = Low Power Mode on</span></div>
+  <div class="chart"></div>
+  <button class="table-toggle">Show as a table</button><div class="table-wrap" hidden></div>
+</div>
+<p>With Low Power Mode on, the same test was up to seven times slower and got worse each run. With it off, the times were steady. I re-ran everything with it off, and the measuring script now saves the power settings with every result. Every slowed-down run still converged with nothing lost, because the system only depends on messages arriving eventually and doesn't rely on anything happening within a set time.</p>
+
+<div class="meme" data-gif="https://media.giphy.com/media/3og0INyCmHlNylks9O/giphy.gif" data-w="480" data-h="360" data-page="https://giphy.com/gifs/reactionseditor-classic-facepalm-3og0INyCmHlNylks9O" data-caption="Me, after finding out the laptop was in Low Power Mode"></div>
+</section>
+
+<!-- ============================ LEARNED ============================ -->
+<section class="chapter" id="learned">
+<h2>What I learned</h2>
+<p class="kicker">Click a lesson to read more.</p>
+<div class="lessons">
+  <details class="lesson">
+    <summary>The hard part was getting every edit to every replica.</summary>
+    <p>The RGA code is about 300 lines, and most of my time went into everything around it, such as the causal buffer, version vectors, anti-entropy, saving to disk in the right order and handling restarts with incarnation numbers. A CRDT only guarantees the same result once every replica has every edit, so the part of the system that delivers edits carries most of the work of being correct. The paste bug in the testing section is an example, since it came from the buffer and the typing code working together.</p>
+  </details>
+  <details class="lesson">
+    <summary>Matching text is weak evidence that nothing was lost.</summary>
+    <p>Replicas can all agree with each other and all be missing the same edit, and a test that only compares the replicas with each other would pass in that case. So my tests keep their own list of every edit that was confirmed and check that each one is on every replica. The load tests go further and replay every accepted edit into a separate copy, then compare each replica's whole structure with that copy.</p>
+  </details>
+  <details class="lesson">
+    <summary>Causal delivery is part of correctness.</summary>
+    <p>The argument that RGA converges assumes each insert arrives after the character it is anchored to. When I turned the buffer off, the replicas received every edit and still stayed different forever, so the CRDT and the delivery layer have to be checked together.</p>
+  </details>
+  <details class="lesson">
+    <summary>Convergence is the minimum a CRDT has to give.</summary>
+    <p>RGA converged on "xayb" and last-writer-wins converged while losing a whole edit, so both meet the formal definition. Users care about whether their text survives the way they typed it, which is a stronger requirement. FugueMax's non-interleaving property is one step towards that, and it shows that the choice of algorithm changes what users see.</p>
+  </details>
+  <details class="lesson">
+    <summary>A central server is often the simpler choice.</summary>
+    <p>If people are almost always online, one server putting edits in order is simpler and cheaper, which is why Figma and Linear work that way. A server can also check permissions and keep one shared history. A CRDT is worth its extra memory and bandwidth when people really do work apart for long periods, as in offline editing or local-first apps (<a class="cite" href="#ref-kleppmann2019b">Kleppmann, Wiggins, et al., 2019</a>).</p>
+  </details>
+  <details class="lesson">
+    <summary>Measurements need their conditions written down.</summary>
+    <p>Low Power Mode made some runs up to seven times slower, and at first the results looked like a bug in my code. Now every result file records the power settings, the random seed and every other setting, so a strange number can be checked against the conditions it was measured in.</p>
+  </details>
+</div>
+</section>
+
+<!-- ============================ LIMITATIONS ============================ -->
+<section class="chapter" id="limits">
+<h2>Limitations</h2>
+
+<h3>The set of replicas is fixed</h3>
+<p>The replicas are chosen when the system starts, anywhere from 2 to 10, and each one knows the full list of its peers. Version vectors have one entry per replica and anti-entropy needs to know who to sync with, so adding or removing a replica while the system runs would need a membership protocol that gets every replica to agree on who is in the group. I didn't build one.</p>
+
+<h3>Everything is kept forever</h3>
+<p>Every replica keeps its whole edit log and every tombstone, and a restart replays the whole log, which took about 1.3 seconds at 106,000 edits. That is fine at this size, but at ten million edits both the memory and the restart time would become a problem, since memory is already about 1.7 KiB per edit.</p>
+
+<h3>Removing tombstones needs coordination</h3>
+<p>A tombstone can only be removed once every replica has seen the delete, because a late insert might still be anchored to it. Knowing that every replica has seen something means knowing exactly who the replicas are and hearing back from all of them, so if one replica is offline for a week, nobody can clean up during that week. This brings back some of the coordination a CRDT is meant to avoid, which is why I left tombstones in place.</p>
+
+<h3>Power cuts on macOS</h3>
+<p>The write-ahead log protects against a crashed process, but on macOS a drive can still hold data in its own cache after <code>fsync</code> returns, so a power cut could lose the last few edits. Fixing this needs the <code>F_FULLFSYNC</code> option, which makes every edit much slower to save.</p>
+
+<h3>Everything runs on one laptop</h3>
+<p>All the replicas and the proxy run on the same machine, so messages only travel over the laptop's internal loopback network. A network between machines in different places has more delay and more variation, so convergence would take longer there. The proxy can add delay, but it can't fully copy how such a network behaves. The numbers on this page describe this system in Python on one laptop. They are useful for comparing RGA with FugueMax and small runs with big ones, but they can't be compared with the optimised numbers in the Eg-walker paper.</p>
+
+<h3>No security between replicas</h3>
+<p>Replicas trust every message that passes the format checks, and there is no authentication or encryption, so anyone who can reach a replica's port could send it edits. A replica does refuse two different edits that claim the same ID, but a peer that lies on purpose could still do damage. This is fine for a local demo and would need fixing before running across the internet.</p>
+
+<h3>FugueMax's guarantee is narrow</h3>
+<p>FugueMax keeps runs of typing apart when they happen while people can't see each other's edits, but it makes no promise about other cases, such as two people editing inside the same word at the same time.</p>
+</section>
+
+<!-- ============================ NEXT ============================ -->
+<section class="chapter" id="next">
+<h2>What I'd do next</h2>
+<ul>
+  <li>Add snapshots, so a restarted replica loads a saved state and only replays the edits that came after it.</li>
+  <li>Add a way to remove tombstones and old log entries once every replica has confirmed it has seen them, starting with a fixed set of replicas where this is easier.</li>
+  <li>Send edits in a compact binary format, which should cut the 130 bytes per letter by a large amount.</li>
+  <li>Run the replicas on separate machines and measure convergence across a network between them.</li>
+  <li>Replay a single recorded session of more than 100,000 edits, so the big runs no longer depend on four copies of a smaller one.</li>
+  <li>Break down the memory use with <code>tracemalloc</code>, to see how much goes to the document, the log and Python's own overhead.</li>
+  <li>Support adding and removing replicas while the system runs.</li>
+  <li>Study how Eg-walker stores the edit history compactly, since it targets the memory cost directly.</li>
+</ul>
+</section>
+
+<!-- ============================ END ============================ -->
+<section class="chapter" id="end">
+<h2>Run it yourself</h2>
+<p>Everything on this page comes from the code in the repo. It needs Python 3.9 or newer on macOS or Linux.</p>
+<div class="code" data-file="terminal" data-start="1" data-link="https://github.com/rayyanmaan/crdt-editor#readme">
+<pre>git clone https://github.com/rayyanmaan/crdt-editor
+cd crdt-editor
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python run.py          # then open http://localhost:8000/
+python -m pytest       # about 2,200 tests, about 8 minutes</pre>
+</div>
+<p>The README explains every demo step, and <code>MEASURING.md</code> explains how the results above were measured.</p>
+
+</section>
+
+<!-- ============================ AI STATEMENT ============================ -->
+<section class="chapter" id="ai-use">
+<h2>AI statement</h2>
+<p>I used two AI tools on this project, Claude Code (Anthropic) and Codex (OpenAI).</p>
+<div class="lessons">
+  <details class="lesson">
+    <summary>What I did without AI</summary>
+    <ul>
+      <li>I chose the project and defined its two intended guarantees, that replicas always converge and that no accepted edit is ever lost.</li>
+      <li>I wrote my project proposal, including the research and milestone plan.</li>
+      <li>I defined the experiments and decided what I wanted to investigate.</li>
+      <li>I recorded the progress demo video and ran the dashboard demonstrations myself.</li>
+      <li>I wrote the report’s content after Claude suggested an initial outline. I revised the structure and writing style over several rounds.</li>
+      <li>I defined my audience and tailored the language and explanations to make the report easy for them to understand.</li>
+      <li>I developed the website’s design, brainstormed its interactive elements, and created the wireframes. These are documented in my <a href="https://docs.google.com/document/d/1YWV0xdNc61khZF6Rb1clZYRuPT-o1RhkH0ajcybwOFg/edit?usp=sharing">design and wireframing notes</a>.</li>
+      <li>I selected GIFs from films and television shows I enjoy to give the website a personal touch.</li>
+      <li>I wrote the initial presentation outline and decided what I wanted to present and say.</li>
+    </ul>
+  </details>
+  <details class="lesson">
+    <summary>What I did with AI assistance</summary>
+    <ul>
+      <li>Claude turned the milestones in my proposal into a detailed build plan. Codex reviewed the plan, and I decided which changes to adopt.</li>
+      <li>Claude explained the code in plain language and created study notes, which I studied to develop my understanding of the system.</li>
+      <li>Claude suggested an initial outline of headings for the final report, which I revised and filled with my own writing.</li>
+      <li>I used Claude to check the report for spelling and grammatical errors.</li>
+      <li>I iterated with Claude on the website’s layout and interactive elements to refine their appearance and behaviour.</li>
+      <li>I used Claude to refine the presentation’s structure and wording from my initial outline.</li>
+    </ul>
+  </details>
+  <details class="lesson">
+    <summary>What AI did for me</summary>
+    <ul>
+      <li>Claude Code wrote almost all of the code, approximately 2,200 tests, the README, and the notes explaining each measurement.</li>
+      <li>Claude Code ran the benchmarks and final measurements and generated the results tables and charts.</li>
+      <li>Codex reviewed the plan and code about a dozen times, and Claude implemented the fixes.</li>
+      <li>Claude Code built the write-up website, including its interactive elements, from my wireframes and instructions.</li>
+    </ul>
+  </details>
+</div>
+</section>
+
+<!-- ============================ REFERENCES ============================ -->
+<section class="chapter" id="references">
+<h2>References</h2>
+<ul class="refs">
+  <li id="ref-gentle2024">Gentle, J., &amp; Kleppmann, M. (2024). <i>Eg-walker paper: Experiments and data</i> [Computer software and dataset]. GitHub. <a href="https://github.com/josephg/egwalker-paper">github.com/josephg/egwalker-paper</a></li>
+  <li id="ref-gentle2025">Gentle, J., &amp; Kleppmann, M. (2025). Collaborative text editing with Eg-walker: Better, faster, smaller. In <i>Proceedings of EuroSys '25</i> (pp. 311–328). ACM. <a href="https://doi.org/10.1145/3689031.3696076">doi.org/10.1145/3689031.3696076</a></li>
+  <li id="ref-kleppmann2019a">Kleppmann, M., Gomes, V. B. F., Mulligan, D. P., &amp; Beresford, A. R. (2019). Interleaving anomalies in collaborative text editors. In <i>Proceedings of PaPoC '19</i>. ACM. <a href="https://doi.org/10.1145/3301419.3323972">doi.org/10.1145/3301419.3323972</a></li>
+  <li id="ref-kleppmann2019b">Kleppmann, M., Wiggins, A., van Hardenberg, P., &amp; McGranaghan, M. (2019). Local-first software: You own your data, in spite of the cloud. In <i>Proceedings of Onward! '19</i> (pp. 154–178). ACM. <a href="https://doi.org/10.1145/3359591.3359737">doi.org/10.1145/3359591.3359737</a></li>
+  <li id="ref-roh2011">Roh, H.-G., Jeon, M., Kim, J.-S., &amp; Lee, J. (2011). Replicated abstract data types: Building blocks for collaborative applications. <i>Journal of Parallel and Distributed Computing, 71</i>(3), 354–368. <a href="https://doi.org/10.1016/j.jpdc.2010.12.006">doi.org/10.1016/j.jpdc.2010.12.006</a></li>
+  <li id="ref-shapiro2011">Shapiro, M., Preguiça, N., Baquero, C., &amp; Zawirski, M. (2011). Conflict-free replicated data types. In <i>SSS 2011</i> (LNCS Vol. 6976, pp. 386–400). Springer. <a href="https://doi.org/10.1007/978-3-642-24550-3_29">doi.org/10.1007/978-3-642-24550-3_29</a></li>
+  <li id="ref-wallace2019">Wallace, E. (2019). <i>How Figma's multiplayer technology works</i>. Figma Blog. <a href="https://www.figma.com/blog/how-figmas-multiplayer-technology-works/">figma.com/blog/how-figmas-multiplayer-technology-works</a></li>
+  <li id="ref-weidner2025">Weidner, M., &amp; Kleppmann, M. (2025). The art of the Fugue: Minimizing interleaving in collaborative text editing. <i>IEEE Transactions on Parallel and Distributed Systems, 36</i>(11), 2425–2437. <a href="https://doi.org/10.1109/TPDS.2025.3611880">doi.org/10.1109/TPDS.2025.3611880</a></li>
+</ul>
+
+<footer class="end">
+  Rayyan Maan · December 2026 · <a href="https://github.com/rayyanmaan/crdt-editor">github.com/rayyanmaan/crdt-editor</a>
+</footer>
+</section>
+
+</main>
+</div>
+
+<div class="chart-tip" id="tip"></div>
+<script src="app.js"></script>
+</body>
+</html>
